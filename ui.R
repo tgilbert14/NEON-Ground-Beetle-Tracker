@@ -280,7 +280,7 @@ ui <- bslib::page_fillable(
               p("Each bar is a species; length is total ", tags$b("individuals"),
                 " caught, and the label shows ", tags$b("catch per 100 trap-nights"),
                 " so effort is accounted for."),
-              p(tags$b("Activity, not density."), " Pitfall catch \U221D activity \U00D7 density, so fast, large, surface-active hunters (tiger beetles, ", tags$em("Pasimachus"), ") score high regardless of true abundance, so compare like body plans, not a tiger beetle against a litter specialist."))),
+              p(tags$b("Activity, not density."), " Pitfall catch \U221D activity \U00D7 density, so fast, large, surface-active hunters (tiger beetles, ", tags$em("Pasimachus", .noWS = "after"), ") score high regardless of true abundance, so compare like body plans, not a tiger beetle against a litter specialist."))),
           pinnable_chart("commBarBox", "community", "commBar", height = "460px",
             hint = "Tap a bar to list that species' records")),
         card(full_screen = TRUE,
@@ -308,7 +308,7 @@ ui <- bslib::page_fillable(
           card(full_screen = TRUE,
             card_head("diagram-3-fill", "Diversity profile, effective species", chip = scope_chip(),
               info_pop("Hill numbers",
-                p("Diversity in one unit, an ", tags$b("effective number of species"), ":"),
+                p("Diversity in one unit, an ", tags$b("effective number of species", .noWS = "after"), ":"),
                 tags$ul(
                   tags$li(tags$b("q0"), " richness (all species count equally)"),
                   tags$li(tags$b("q1"), " exp(Shannon), common species"),
@@ -338,8 +338,6 @@ ui <- bslib::page_fillable(
 
       nav_panel(
         title = tagList(bs_icon("calendar-heart"), " Seasonality"), value = "seasonality",
-        div(class = "tab-intro", bs_icon("info-circle"),
-            " Beetle activity isn't constant. Pitfall catch tracks the warm season and each species' own peak."),
         uiOutput("seasonVerdict"),
         conditionalPanel("output.hasEnv == true",
           card(full_screen = TRUE,
@@ -391,7 +389,7 @@ ui <- bslib::page_fillable(
         card(full_screen = TRUE,
           card_head("grid-3x3", "Phenology heatmap, each species' active months", chip = scope_chip(),
             info_pop("Phenology heatmap",
-              p("Top species (rows) × calendar month (columns); each cell is that month's ", tags$b("catch per 100 trap-nights"), ", darker = more active. A month sampled but with none of that species is a real ", tags$b("0"), "; a month never sampled is left ", tags$b("blank"), " (a gap, not a zero). The pooled activity curve above hides that species peak at different times."))),
+              p("Top species (rows) × calendar month (columns); each cell is that month's ", tags$b("catch per 100 trap-nights", .noWS = "after"), ", darker = more active. A month sampled but with none of that species is a real ", tags$b("0", .noWS = "after"), "; a month never sampled is left ", tags$b("blank"), " (a gap, not a zero). The pooled activity curve above hides that species peak at different times."))),
           spin(plotlyOutput("phenoHeat", height = "420px"))),
         conditionalPanel("input.envLayer && input.envLayer != 'none'",
           card(full_screen = TRUE,
@@ -403,8 +401,6 @@ ui <- bslib::page_fillable(
 
       nav_panel(
         title = tagList(bs_icon("graph-up-arrow"), " Trends"), value = "trends",
-        div(class = "tab-intro", bs_icon("info-circle"),
-            " Are the beetles holding steady, booming, or declining? NEON's standardized effort makes year-to-year catch comparable."),
         uiOutput("trendVerdict"),
         card(full_screen = TRUE,
           card_head("graph-up-arrow", "Catch-per-effort by year, with fitted trend", chip = scope_chip(),
@@ -420,7 +416,7 @@ ui <- bslib::page_fillable(
         title = tagList(bs_icon("map-fill"), " Biogeography"), value = "biogeo",
         div(class = "tab-head",
           div(class = "tab-head-text",
-            h3("Carabid richness across NEON"),
+            h3("Ground beetles across NEON"),
             p("Each marker is a NEON site with beetle data. With no species picked every site gets the same dot; choose a species to map its range, sized by local abundance. Tap a site to load it.")),
           div(class = "map-controls",
             selectInput("rangeSpecies", tagList(bs_icon("search"), " Map a species' range"),
@@ -441,8 +437,8 @@ ui <- bslib::page_fillable(
               p("The ", tags$b("Dufrêne–Legendre IndVal"), " (0–100) flags species that are both ",
                 tags$b("concentrated in"), " and ", tags$b("reliably found at"), " one site."),
               tags$ul(
-                tags$li(tags$b("Specificity"), ": share of the species' abundance that's at that site"),
-                tags$li(tags$b("Fidelity"), ": share of that site's samples where it turns up")),
+                tags$li(tags$b("Specificity", .noWS = "after"), ": share of the species' abundance that's at that site"),
+                tags$li(tags$b("Fidelity", .noWS = "after"), ": share of that site's samples where it turns up")),
               p("High on both = a genuine signature of that place. Computed across all bundled sites; samples are plot × year."))),
           spin(DT::DTOutput("indicatorTable"))),
         card(card_head("table", "Site comparison", chip = scope_chip(all = TRUE)),

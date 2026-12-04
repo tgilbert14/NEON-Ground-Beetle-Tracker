@@ -390,11 +390,11 @@ function(input, output, session) {
       div(class = "welcome-bug", `aria-hidden` = "true", "\U0001FAB2"),
       h2(id = "gbt-welcome-title", "Welcome to the Ground Beetle Tracker"),
       p("Explore ground-beetle (Carabidae) biodiversity across ",
-        tags$b(sprintf("%d NEON sites", if (!is.null(SITE_INDEX)) nrow(SITE_INDEX) else 0L)),
+        tags$b(sprintf("%d NEON sites", if (!is.null(SITE_INDEX)) nrow(SITE_INDEX) else 0L), .noWS = "after"),
         ": who lives where, how diverse each site is, when beetles are active, and whether they're holding steady. NEON is the National Ecological Observatory Network, a US program that takes the same ecological measurements the same way at field sites across the country, year after year, and publishes the data for anyone to use."),
       tags$ul(class = "welcome-list",
         tags$li(tags$b("Tap a site on the map"), " to explore it, or pick one from the Browse-all list."),
-        tags$li(tags$b("Set the date window"), " in the panel below the map before you explore."),
+        tags$li(tags$b("Use the panel below the map"), " to pick a site by name or narrow the date window."),
         tags$li(tags$b("Compare two sites"), " to contrast a desert with a forest.")),
       div(class = "welcome-cta",
         actionButton("welcomeSurprise", tagList(bs_icon("shuffle"), " Surprise me"), class = "btn-success"),
@@ -1485,8 +1485,8 @@ function(input, output, session) {
     eyebrow <- div(class = "ec-eyebrow", bs_icon("calendar-range"),
                    tags$span("seasonal climate"),
                    info_pop("The seasonal read",
-                     p("Beetle activity tracks the season that ", tags$b("limits it here"), ": warm springs at temperate sites (degree-days drive emergence), summer-monsoon water in the desert. A single annual rain or temperature average mixes that limiting season into the rest of the year and blurs the signal."),
-                     p("Here we aggregate the driver by season and correlate it against this site's yearly catch rate, the way the NEON Cross-Product Response Atlas does. Beetles respond ", tags$b("within the same year"), " (lag 0), unlike the seed-eater boom that lands a year later. ", tags$b("Per-site n is only a handful of years"), ", so this is suggestive, not significant. The multi-site test, pooling many sites, is in the NEON Cross-Product Response Atlas.")))
+                     p("Beetle activity tracks the season that ", tags$b("limits it here", .noWS = "after"), ": warm springs at temperate sites (degree-days drive emergence), summer-monsoon water in the desert. A single annual rain or temperature average mixes that limiting season into the rest of the year and blurs the signal."),
+                     p("Here we aggregate the driver by season and correlate it against this site's yearly catch rate, the way the NEON Cross-Product Response Atlas does. Beetles respond ", tags$b("within the same year"), " (lag 0), unlike the seed-eater boom that lands a year later. ", tags$b("Per-site n is only a handful of years", .noWS = "after"), ", so this is suggestive, not significant. The multi-site test, pooling many sites, is in the NEON Cross-Product Response Atlas.")))
     if (is.null(links) || !nrow(links)) {
       return(div(class = "ec ec-seasonal rail-weak", style = "margin-top:14px;", eyebrow,
         div(class = "ec-hero", div(class = "ec-hero-text",
@@ -1504,16 +1504,18 @@ function(input, output, session) {
       if (grepl("precip", L$driver)) "A wetter" else "A warmer", sub, dir,
       if (L$lag >= 1) " the next year" else " the same year")
     if (!sig) lead_txt <- paste0("Apparent: ", lead_txt)
-    if (is.finite(L$n) && L$n < 6) lead_txt <- sprintf("Only %d years here, too few to read a link", as.integer(L$n))
+    few <- is.finite(L$n) && L$n < 6
+    if (few) lead_txt <- sprintf("Only %d years here, too few to read a link", as.integer(L$n))
     mr <- tryCatch(env_corr_scan(d, rv$env, if (grepl("temp", L$driver)) "temp" else "precip")$r,
                    error = function(e) NA_real_)
-    pstr <- if (is.finite(L$p)) sprintf("p = %.2f", L$p) else sprintf("%d yrs, too few for a p", L$n)
+    pstr <- if (is.finite(L$p)) sprintf("p = %.2f", L$p) else "too few years for a p-value"
     div(class = paste("ec ec-seasonal", rail),
       style = "margin-top:14px;",
       eyebrow,
       div(class = "ec-hero",
-        div(class = "ec-hero-text", lead_txt, "."),
-        div(class = paste("ec-rvalue", if (pos) "ec-sgn-pos" else "ec-sgn-neg"),
+        div(class = "ec-hero-text", paste0(lead_txt, ".")),
+        # Under 6 years the r is shown but greyed, matching "too few to read a link".
+        div(class = paste("ec-rvalue", if (few) "ec-rvalue-few" else if (pos) "ec-sgn-pos" else "ec-sgn-neg"),
           bs_icon(if (pos) "arrow-up-right" else "arrow-down-right"),
           HTML(sprintf("r&nbsp;%+.2f", L$r)))),
       div(class = "ec-foot",
@@ -1527,7 +1529,8 @@ function(input, output, session) {
           HTML(sprintf("The month-to-month overlay shows only about <b>r %+.2f</b> for the plain monthly driver. Splitting the year by season recovers the limiting-season signal a single annual average blends away.", mr))),
       div(class = "ec-seasonal-caveat", bs_icon("info-circle"),
         HTML(" One site, a handful of years, so suggestive not settled. The multi-site test, pooling many sites, is in the "),
-        tags$a(href = "https://tgilbert14.github.io/NEON-Driver-Cascade/", target = "_blank", "NEON Cross-Product Response Atlas"), "."))
+        tags$a(href = "https://tgilbert14.github.io/NEON-Driver-Cascade/", target = "_blank", "NEON Cross-Product Response Atlas",
+               .noWS = "after"), "."))
   })
 
   output$envScatter <- renderPlotly({
@@ -1931,25 +1934,25 @@ function(input, output, session) {
       h3("About this app"),
       p("The ", tags$b("NEON Ground Beetle Tracker"), " explores carabid beetle biodiversity from ",
         tags$a(href = "https://data.neonscience.org/data-products/DP1.10022.001", target = "_blank",
-               "NEON DP1.10022.001 · Ground beetles sampled from pitfall traps"), "."),
+               "NEON DP1.10022.001 · Ground beetles sampled from pitfall traps", .noWS = "after"), "."),
       release_line_ui(),
       p("Pitfall catches describe carabid encounters and activity under a standardized protocol. They can provide community and disturbance context, but they are not a stand-alone measure of ecosystem or site health."),
       h4("What you can explore"),
       tags$ul(
-        tags$li(tags$b("Community"), ": which species dominate, by abundance and per-trap-night effort."),
-        tags$li(tags$b("Diversity"), ": Hill numbers, rarefaction at equal sample size, and species accumulation."),
-        tags$li(tags$b("Seasonality"), ": activity-density by month, overall and per species."),
-        tags$li(tags$b("Trends"), ": inter-annual catch-per-effort with a fitted trend and decline/increase verdict."),
-        tags$li(tags$b("Biogeography"), ": a richness/range map, a Bray–Curtis community ordination, and indicator species (IndVal) per site.")),
+        tags$li(tags$b("Community", .noWS = "after"), ": which species dominate, by abundance and per-trap-night effort."),
+        tags$li(tags$b("Diversity", .noWS = "after"), ": Hill numbers, rarefaction at equal sample size, and species accumulation."),
+        tags$li(tags$b("Seasonality", .noWS = "after"), ": activity-density by month, overall and per species."),
+        tags$li(tags$b("Trends", .noWS = "after"), ": inter-annual catch-per-effort with a fitted trend and decline/increase verdict."),
+        tags$li(tags$b("Biogeography", .noWS = "after"), ": a site and species-range map, a Bray–Curtis community ordination, and indicator species (IndVal) per site.")),
       h4("Methods"),
       tags$ul(
-        tags$li("Catch is normalised to ", tags$b("catch per 100 trap-nights"),
+        tags$li("Catch is normalised to ", tags$b("catch per 100 trap-nights", .noWS = "after"),
                 ". Effort comes from every distinct collected trap record, including sampled plot × bouts with zero Carabidae. The result is an activity-density index, not population density."),
         tags$li(tags$b("Species vs. higher taxa (QA/QC)."),
                 " Not every beetle is named to species; some are left at genus (\"",
-                tags$em("Bembidion"), " sp.\") or family (\"Carabidae\"). Counting those as if each were its own species ",
-                tags$b("inflates richness and diversity"), ", so all richness-type metrics (richness, Hill numbers, rarefaction, accumulation, ordination, indicator species) use ",
-                tags$b("species-level records only"), ". Total ", tags$b("abundance"),
+                tags$em("Bembidion", .noWS = "before"), " sp.\") or family (\"Carabidae\"). Counting those as if each were its own species ",
+                tags$b("inflates richness and diversity", .noWS = "after"), ", so all richness-type metrics (richness, Hill numbers, rarefaction, accumulation, ordination, indicator species) use ",
+                tags$b("species-level records only", .noWS = "after"), ". Total ", tags$b("abundance"),
                 " still counts every beetle trapped. The Diversity tab shows exactly how many records this excludes."),
         tags$li(tags$b("How current is this?"), " ", release_currency_text()),
         tags$li("Hill numbers (Hill 1973; Jost 2006); Hurlbert (1971) rarefaction; Gotelli & Colwell (2001) accumulation; Dufrêne & Legendre (1997) indicator value; NEON ground-beetle sampling design (Hoekman et al. 2017, ", tags$em("Ecosphere"), " 8(4):e01744)."),
@@ -1981,7 +1984,8 @@ function(input, output, session) {
       p(style = "margin-top:16px", "An educational data-exploration tool by Desert Data Labs. Not affiliated with NEON, Battelle, or the NSF."),
       p(class = "qa-cite", style = "margin-top:6px",
         "Built with data from the National Ecological Observatory Network (NEON), a U.S. National Science Foundation program operated by Battelle. NEON data are provided under a Creative Commons Attribution 4.0 International (CC BY 4.0) license (",
-        tags$a(href = "https://creativecommons.org/licenses/by/4.0/", target = "_blank", "creativecommons.org/licenses/by/4.0"),
+        tags$a(href = "https://creativecommons.org/licenses/by/4.0/", target = "_blank", "creativecommons.org/licenses/by/4.0",
+               .noWS = c("before", "after")),
         "). This app aggregates and derives summary metrics from the raw NEON data products; the underlying measurements are unaltered. It is an independent, unofficial tool and is not endorsed by NEON, Battelle, or the NSF.")
     )
   })

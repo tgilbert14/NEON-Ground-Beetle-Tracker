@@ -442,7 +442,7 @@ introduced_marker <- function(scientificName, placement = "auto")
   bslib::popover(
     tags$span(class = "intro-badge", title = "introduced. Click for why this matters",
               bsicons::bs_icon("globe-americas"), " introduced"),
-    tags$p(tags$b(tags$em(scientificName)), " is an ", tags$b("introduced European carabid"),
+    tags$p(tags$b(tags$em(scientificName)), " is an ", tags$b("introduced European carabid", .noWS = "after"),
            ", not native here."),
     tags$p("“Dominant” describes this pitfall catch only. The record adds non-native context but does not, by itself, diagnose habitat condition or site health."),
     title = "Introduced (non-native) species", placement = placement)
