@@ -348,6 +348,23 @@ jobs:
             echo "Published branch does not resolve to the validated candidate commit."
             exit 1
           fi
+          # The review branch is one slot. If it held a candidate that never reached
+          # main, this run replaced it: warn and record it, never block (a skip run
+          # may publish into the slot; owner decision 2026-10-21).
+          replaced=""
+          if [ -n "$remote_head" ] && [ "$remote_head" != "$published_commit" ]; then
+            if git cat-file -e "${remote_head}^{commit}" 2>/dev/null; then
+              if ! git merge-base --is-ancestor "$remote_head" origin/main; then
+                replaced="${remote_head} (not merged to main)"
+              fi
+            else
+              replaced="${remote_head} (object not fetched; could not confirm it was merged)"
+            fi
+          fi
+          if [ -n "$replaced" ]; then
+            echo "::warning title=Replaced a waiting candidate::$branch moved from ${replaced} to ${published_commit}."
+            echo "- Replaced a waiting candidate: \`$branch\` moved from ${replaced} to \`${published_commit}\`." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
           pr_count=$(gh pr list --head "$branch" --base main --state open \
             --json url --jq 'length')
