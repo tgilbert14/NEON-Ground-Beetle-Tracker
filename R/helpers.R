@@ -748,7 +748,8 @@ make_species_pal <- function(d) {
   stats::setNames(cols, sp)
 }
 
-# Genus -> a one-line natural-history blurb for the "meet the beetles" cards.
+# Genus -> a one-line natural-history blurb for the "meet the beetles" cards;
+# NA when the genus has none (the card then shows no blurb rather than filler).
 beetle_blurb <- function(scientificName) {
   g <- sub(" .*$", "", scientificName %||% "")
   lut <- c(
@@ -769,7 +770,7 @@ beetle_blurb <- function(scientificName) {
     Agonum       = "Slender, often metallic beetles of damp ground and wetland margins.",
     Cychrus      = "Snail-specialist forest beetles with elongate snouts."
   )
-  unname(lut[g]) %||% "A ground beetle (Carabidae) encountered by NEON's standardized pitfall-trapping protocol."
+  unname(lut[g])
 }
 
 # Introduced (non-native, established European) carabids -----------------------

@@ -296,8 +296,9 @@
   /* ---- exports (with a toast + double-fire guard) ------------------------- */
   function toastStart(msg) {
     if (typeof Swal === "undefined") return;
+    // toasts never block the page, so no allowOutsideClick (SweetAlert2 warns on it)
     Swal.fire({ toast: true, position: "top-end", title: msg, showConfirmButton: false,
-      allowOutsideClick: false, didOpen: function () { if (Swal.showLoading) Swal.showLoading(); } });
+      didOpen: function () { if (Swal.showLoading) Swal.showLoading(); } });
   }
   function toastDone(msg, isErr) {
     if (typeof Swal === "undefined") return;

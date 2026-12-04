@@ -440,7 +440,7 @@ function(input, output, session) {
       div(class = "hero-site",
         bs_icon("broadcast-pin"), span(class = "hero-site-label", rv$label %||% rv$siteCode),
         if (isTRUE(is_demo)) span(class = "demo-pill", bs_icon("stars"), " DEMO"),
-        span(class = "hero-site-range", rv$ctx %||% ""),
+        span(class = "hero-site-range", sub("^.*·\\s*", "", rv$ctx %||% "")),   # years; the label names the site
         actionLink("changeSite", tagList(bs_icon("arrow-left-circle"), " change site"),
                    class = "hero-change"),
         downloadLink("reportPdf", tagList(bs_icon("file-earmark-arrow-down"), " report (PDF)"),
@@ -638,8 +638,7 @@ function(input, output, session) {
           div(class = "qcf-detail",
             "The dominant species is native, IDs are mostly resolved to species, effort is recorded, and no single species swamps the catch. Nothing here needs a second look.")))
     div(class = "qc-review",
-      div(class = "qc-section-h", bs_icon("clipboard-check"), " Data-quality review flags ",
-        tags$span(class = "qcf-sub", "\U00B7 verify, not errors")),
+      p(class = "qc-lede", "Flags to verify, not errors."),
       flags_ui)
   })
 
@@ -902,7 +901,7 @@ function(input, output, session) {
             if (is_introduced(sp)) introduced_marker(sp) else NULL),
           div(class = "meet-stat", sprintf("%s individuals · %s per 100 trap-nights",
               fmt_int(ct$individuals[i]), ct$cpn[i])),
-          div(class = "meet-blurb", beetle_blurb(sp))))
+          local({ b <- beetle_blurb(sp); if (!is.na(b)) div(class = "meet-blurb", b) })))
     })
     div(class = "meet-grid", cards)
   })
@@ -1905,8 +1904,12 @@ function(input, output, session) {
   output$siteTable <- DT::renderDT({
     si <- SITE_INDEX; if (is.null(si)) return(NULL)
     # Default order is state then site, not richness: cross-site rankings are HELD.
-    tab <- si[order(si$state, si$site), c("site", "name", "state", "richness", "individuals", "dominant", "source")]
-    names(tab) <- c("Site", "Name", "State", "Species", "Individuals", "Dominant species", "Source")
+    hdr <- c(site = "Site", name = "Name", state = "State", richness = "Species",
+             individuals = "Individuals", dominant = "Dominant species", source = "Source")
+    # Source only says something when demo and NEON sites are mixed.
+    cols <- if (length(unique(si$source)) > 1) names(hdr) else setdiff(names(hdr), "source")
+    tab <- si[order(si$state, si$site), cols]
+    names(tab) <- unname(hdr[cols])
     DT::datatable(tab, rownames = FALSE, selection = "none",
                   options = list(pageLength = 10, dom = "tp", scrollX = TRUE, order = list())) %>%
       DT::formatCurrency("Individuals", currency = "", interval = 3, mark = ",", digits = 0)
@@ -1922,6 +1925,7 @@ function(input, output, session) {
     DT::datatable(tab, rownames = FALSE, selection = "none",
                   options = list(pageLength = 12, dom = "tp", scrollX = TRUE, order = list(list(2, "desc")))) %>%
       DT::formatStyle("Species", fontStyle = "italic") %>%
+      DT::formatCurrency("Total caught", currency = "", interval = 3, mark = ",", digits = 0) %>%
       DT::formatStyle("IndVal",
         background = DT::styleColorBar(c(0, 100), "#cfe6d6"),
         backgroundSize = "98% 70%", backgroundRepeat = "no-repeat",

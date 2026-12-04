@@ -227,7 +227,7 @@ body {
 .hill-note { font-size: 13px; color: #3a4654; margin-top: 8px; }
 
 /* ---- meet the beetles ---- */
-.meet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.meet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }  /* six cards fill one desktop row */
 .meet-card { display: flex; gap: 10px; background: var(--paper); border: 1px solid var(--line);
   border-radius: 10px; padding: 12px; }
 .meet-ico { font-size: 26px; flex: none; }
@@ -267,6 +267,7 @@ body {
   /* hero stats: a 2-up grid instead of a 5-wide ribbon that collapses to slivers */
   .hero-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .hero-stat { min-width: 0; padding: 10px 12px; }
+  .hero-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }   /* no lone half-width tile */
   .hs-v { font-size: 21px; }
   /* one card / chart per row */
   .meet-grid { grid-template-columns: 1fr; }
@@ -483,10 +484,7 @@ body {
  *  Standard suite classes (.qc-flag-<level>), beetle-themed surfaces.     *
  * ====================================================================== */
 .qc-review { margin-top: 4px; }
-.qc-section-h { font-weight: 800; font-size: 12.5px; color: var(--forest);
-  text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px;
-  display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.qcf-sub { font-weight: 500; font-size: 12px; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.qc-lede { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
 .qc-flags { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 2px; }
 .qc-flag { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px;
   border-left: 4px solid var(--line); border-radius: 10px; background: var(--bg); }
@@ -754,7 +752,14 @@ body {
   .sp-actions { flex-direction: column; }
   .sp-load, .sp-surprise { flex: 1 1 100%; width: 100%; }
   .hero-change { margin-left: 0; }
-  .hero-change, .hero-report { flex: 1 1 100%; justify-content: center; }
+  .hero-change, .hero-report { justify-content: center; }
+  .hero-site { column-gap: 8px; }
+  .hero-change { flex: 1 1 100%; }
+  /* the two downloads share a row; the label above already names the site */
+  .hero-report { flex: 1 1 0; min-width: 0; padding: 6px; gap: 4px; font-size: 12.5px; }
+  .hero-site > .bi { display: none; }
+  /* compact tabs (as the Small Mammal Tracker does) so the strip wraps to fewer rows */
+  .nav-tabs .nav-link { padding: 8px 9px; font-size: 13px; }
 }
 
 /* ===========================================================================
