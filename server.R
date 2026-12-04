@@ -11,6 +11,9 @@ function(input, output, session) {
   # take a reactive dependency on the toggle, so they re-render on theme switch.
   is_dark <- function() identical(input$colorMode, "dark")
 
+  # The page's own font stack (global.R rubik_stack). A bare "Rubik" made every
+  # chart fall back to the browser's serif for visitors without Rubik installed.
+  plot_font <- "Rubik, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
   plotly_theme <- function(p, legend = TRUE) {
     dark <- is_dark()
     ink  <- if (dark) "#e7efe9" else "#1f2a30"
@@ -19,7 +22,7 @@ function(input, output, session) {
     legc <- if (dark) "#bcd0c4" else "#344049"
     p %>% plotly::layout(
       paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)",
-      font = list(color = ink, family = "Rubik"),
+      font = list(color = ink, family = plot_font),
       xaxis = list(gridcolor = grid, zerolinecolor = zero),
       yaxis = list(gridcolor = grid, zerolinecolor = zero),
       margin = list(l = 55, r = 30, t = 36, b = 46),
@@ -28,7 +31,7 @@ function(input, output, session) {
                     y = -0.16, font = list(color = legc)),
       hoverlabel = list(bgcolor = if (dark) "rgba(14,29,64,0.96)" else "rgba(20,144,134,0.96)",
                         bordercolor = if (dark) "#36d98a" else "#ffd24a",
-                        font = list(color = "#fff", family = "Rubik", size = 13))) %>%
+                        font = list(color = "#fff", family = plot_font, size = 13))) %>%
       plotly::config(displayModeBar = FALSE, responsive = TRUE)
   }
   note_plot <- function(msg, icon = "\U0001FAB2") {
@@ -36,7 +39,8 @@ function(input, output, session) {
       paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)",
       xaxis = list(visible = FALSE), yaxis = list(visible = FALSE),
       annotations = list(list(text = paste0(icon, "<br>", msg), showarrow = FALSE,
-        font = list(color = if (is_dark()) "#9fb0a6" else "#6b7a85", size = 15), align = "center"))) %>%
+        font = list(color = if (is_dark()) "#9fb0a6" else "#6b7a85", size = 15, family = plot_font),
+        align = "center"))) %>%
       plotly::config(displayModeBar = FALSE)
   }
 
@@ -813,6 +817,11 @@ function(input, output, session) {
         if (is_introduced(top$scientificName)) introduced_marker(top$scientificName) else NULL))
   })
 
+  # Phone-width flag for the community chart. A reactiveVal only invalidates when
+  # the flag flips, so resizing the window does not redraw the chart.
+  commNarrow <- reactiveVal(FALSE)
+  observe(commNarrow(isTRUE((session$clientData$output_commBar_width %||% 1000) < 560)))
+
   output$commBar <- renderPlotly({
     d <- rv$data; req(d)
     ct <- ct_rx(); if (is.null(ct) || !nrow(ct)) return(note_plot("No community data"))
@@ -821,38 +830,61 @@ function(input, output, session) {
     # Cap the bar list to the top species so a long tail of singletons doesn't
     # squash every bar into a hairline. The remaining species are pooled into one
     # on-figure note (they are still in the diversity metrics + the data export).
-    TOPN <- 25L
+    # A phone-width chart gets fewer, thicker bars and fewer axis ticks.
+    narrow <- commNarrow()
+    TOPN <- if (narrow) 12L else 25L
     ct <- ct[order(dplyr::desc(ct$individuals)), , drop = FALSE]
     n_more <- max(0L, nrow(ct) - TOPN)
     more_ind <- if (n_more > 0) sum(ct$individuals[(TOPN + 1):nrow(ct)]) else 0
     ct <- utils::head(ct, TOPN)
     ct <- ct[order(ct$individuals), ]   # plotly bars: bottom = first
+    # Phones: abbreviate the genus ("D. robustus") so the names leave room for the
+    # bars (unless two species would share a label), and print the rate without
+    # its unit; the unit moves into the note under the chart.
+    ct$ylab <- ct$scientificName
+    if (narrow) {
+      short <- sub("^(\\S)\\S*\\s+", "\\1. ", ct$scientificName)
+      clash <- short %in% short[duplicated(short)]
+      ct$ylab[!clash] <- short[!clash]
+    }
+    ct$lbl <- if (narrow) as.character(ct$cpn) else paste0(ct$cpn, " /100TN")
     pal <- rv$pal
     cols <- unname(pal[ct$scientificName]); cols[is.na(cols)] <- DDL$forest
     # source="commBar" + customdata=~scientificName arms a click stream the server
     # observer below turns into a "records behind this species" modal + CSV.
-    p <- plot_ly(ct, x = ~individuals, y = ~factor(scientificName, levels = scientificName),
+    p <- plot_ly(ct, x = ~individuals, y = ~factor(ylab, levels = ylab),
             type = "bar", orientation = "h",
             source = "commBar", customdata = ~scientificName,
             marker = list(color = cols),
-            text = ~paste0(cpn, " /100TN"), textposition = "outside",
+            text = ~lbl, textposition = "outside", cliponaxis = FALSE,
             hovertemplate = ~paste0("<b>", scientificName, "</b><br>",
               individuals, " individuals · ", bouts, " bouts<br>",
               cpn, " per 100 trap-nights<br><i>click to list this species' records</i><extra></extra>")) %>%
       plotly_theme(legend = FALSE) %>%
       plotly::event_register("plotly_click") %>%
-      plotly::layout(xaxis = list(title = "individuals"),
+      plotly::layout(xaxis = c(list(title = "individuals", tickangle = 0),
+                               if (narrow) list(nticks = 4)),
                      yaxis = list(title = "", automargin = TRUE),  # fits names; shrinks on phones
-                     margin = list(l = 10, r = 70, b = if (n_more > 0) 56 else 40)) %>%
+                     margin = list(l = 10, r = if (narrow) 44 else 92,
+                                   b = if (narrow) (if (n_more > 0) 92 else 74)
+                                       else if (n_more > 0) 64 else 40)) %>%
       plotly::add_annotations(text = rv$ctx, x = 1, y = 1.04, xref = "paper", yref = "paper",
         xanchor = "right", showarrow = FALSE,
         font = list(color = if (is_dark()) "#9fb0a6" else "#6b7a89", size = 11))
-    if (n_more > 0)
-      p <- p %>% plotly::add_annotations(
-        text = sprintf("+ %d more species pooled (%s individuals). All are in the Diversity tab and the data export",
-                       n_more, fmt_int(more_ind)),
-        x = 0, y = -0.12, xref = "paper", yref = "paper", xanchor = "left", showarrow = FALSE,
-        font = list(color = if (is_dark()) "#9fb0a6" else "#6b7a89", size = 11.5))
+    note <- if (narrow)
+      paste(c("Bar labels: per 100 trap-nights",
+              if (n_more > 0) sprintf("+ %d more species (%s individuals)", n_more, fmt_int(more_ind))),
+            collapse = "<br>")
+    else if (n_more > 0)
+      sprintf("+ %d more species pooled (%s individuals). All are in the Diversity tab and the data export",
+              n_more, fmt_int(more_ind))
+    if (!is.null(note))
+      p <- p %>% plotly::add_annotations(text = note,
+        x = if (narrow) 1 else 0, xanchor = if (narrow) "right" else "left",
+        align = if (narrow) "right" else "left",
+        y = if (narrow) -0.15 else -0.12, yanchor = if (narrow) "top" else "auto",
+        xref = "paper", yref = "paper", showarrow = FALSE,
+        font = list(color = if (is_dark()) "#9fb0a6" else "#6b7a89", size = if (narrow) 11 else 11.5))
     p
   })
 
@@ -946,7 +978,8 @@ function(input, output, session) {
               rel, "% of species-level individuals (", individuals, ")<extra></extra>")) %>%
       plotly_theme(legend = FALSE) %>%
       plotly::layout(xaxis = list(title = "species rank (most → least abundant)"),
-                     yaxis = list(title = "% of species-level individuals (log)", type = "log"))
+                     # one tick per decade (0.01, 0.1, 1, 10, 100), not plotly's 2 and 5 minors
+                     yaxis = list(title = "% of species-level individuals (log)", type = "log", dtick = 1))
   })
 
   # ---- Diversity ----------------------------------------------------------
@@ -994,11 +1027,11 @@ function(input, output, session) {
       return(plot_ly() %>%
         add_trace(x = qlab, y = c(hn$q0, hn$q1, hn$q2), type = "bar", name = input$site,
                   marker = list(color = "#36d98a"), text = round(c(hn$q0, hn$q1, hn$q2), 1),
-                  textposition = "outside",
+                  textposition = "outside", cliponaxis = FALSE,
                   hovertemplate = paste0("<b>", input$site, "</b><br>%{x}: %{y:.2f}<extra></extra>")) %>%
         add_trace(x = qlab, y = c(hb$q0, hb$q1, hb$q2), type = "bar", name = input$compareSite,
                   marker = list(color = "#d98a3c"), text = round(c(hb$q0, hb$q1, hb$q2), 1),
-                  textposition = "outside",
+                  textposition = "outside", cliponaxis = FALSE,
                   hovertemplate = paste0("<b>", input$compareSite, "</b><br>%{x}: %{y:.2f}<extra></extra>")) %>%
         plotly_theme() %>%
         plotly::layout(barmode = "group", xaxis = list(title = ""),
@@ -1010,10 +1043,11 @@ function(input, output, session) {
     df <- data.frame(q = qlab, v = c(hn$q0, hn$q1, hn$q2))
     plot_ly(df, x = ~q, y = ~v, type = "bar",
             marker = list(color = c("#36d98a", "#6ef0b0", "#a8f0cf")),
-            text = ~round(v, 1), textposition = "outside",
+            text = ~round(v, 1), textposition = "outside", cliponaxis = FALSE,
             hovertemplate = ~paste0("%{x}: %{y:.2f} effective species<extra></extra>")) %>%
       plotly_theme(legend = FALSE) %>%
-      plotly::layout(xaxis = list(title = ""), yaxis = list(title = "effective species"))
+      plotly::layout(xaxis = list(title = ""), yaxis = list(title = "effective species"),
+                     margin = list(t = 44))
   })
 
   output$hillNote <- renderUI({
