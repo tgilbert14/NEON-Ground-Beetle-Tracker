@@ -2,6 +2,10 @@
 .Rhistory
 .RData
 .Ruserdata
+.DS_Store
+
+# legacy shinyapps.io deploy records (the app deploys from git to Connect Cloud)
+rsconnect/
 
 # refresh script scratch log (the bundled data/ rds files ARE committed)
 refresh_data.log
@@ -16,6 +20,7 @@ err*.txt
 # local secrets (.env.example is the committed template)
 .env
 *.env
+.env.*
 !.env.example
 .Renviron
 .Renviron.*
