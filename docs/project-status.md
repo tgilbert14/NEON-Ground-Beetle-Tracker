@@ -17,10 +17,12 @@ December polish PR (`polish/2026-12-cleanup`) · Stage: live on Posit Connect Cl
   `build=` marker and rerun the headless harness on the Connect app. PR #25 also
   carries the waiting review branch `automation/ground-beetle-data-refresh` (issue
   #28); the 2026-11-07 run found no newer data, so no rebuild is needed first.
-- [ ] **Merge the December polish PR after #25** (Tim). Chart, copy and phone fixes, a
-  publisher warning when a waiting candidate is replaced, and the README walkthrough.
-  Merge before **2026-12-21**, when GitHub would disable the refresh schedule after
-  60 days without a commit.
+- [ ] **Merge the December polish PR right after #25** (Tim). Chart, copy and phone
+  fixes, a publisher warning when a waiting candidate is replaced, the README
+  walkthrough, and the CI fix that keeps R packages on the dated snapshot (without
+  it, a cold-cache CI run now pulls shiny 1.15.0, so `main`'s CI fails its manifest
+  byte-match after #25 alone). Merge before **2026-12-21**, when GitHub would disable
+  the refresh schedule after 60 days without a commit.
 - [ ] **Set `CARTO_BASEMAP_KEY` on the Connect content and republish** (Tim, Connect
   dashboard). Every live tile currently comes from the keyless Esri fallback.
 

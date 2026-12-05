@@ -96,10 +96,10 @@ below is retained as historical starting evidence, not current release state.
   `scripts/test_helpers.R` PASS; `scripts/test_server_restore.R` PASS; handler,
   cover and shell-contract checks PASS; offline source of the app PASS; digest
   equality PASS (`27a70f3ee60a`); `scripts/verify_bundle.R` passes the bundle,
-  oracle and release checks (47 bundles, 101,365 rows) and fails only on the
-  manifest checksums of the six edited app files, as expected until the CI
-  artifact is promoted; actionlint reports 3 findings that all exist on `edb2956`
-  (2 SC2016 info, 1 SC2034 warning).
+  oracle and release checks (47 bundles, 101,365 rows) and failed only on the
+  manifest checksums of the six edited app files until the CI artifact was
+  promoted, then passed in full; actionlint reports 3 findings that all exist on
+  `edb2956` (2 SC2016 info, 1 SC2034 warning).
 - **Browser walk (Playwright Chromium, port 7417, after `060a427`):** desktop 1440 x
   900 and phone 375 x 812; SRER, HARV, BARR and PUUM through all seven tabs; QC
   inspector, QC report and per-flag CSV, data zip, PDF report and chart PNG
@@ -108,9 +108,24 @@ below is retained as historical starting evidence, not current release state.
   shows only the bootstrap-datepicker DEPRECATED language-code notices. The server
   ran from a scratch library holding only the README's 15 packages, which proves
   the README install line is complete.
-- **Expected after merge:** `manifest.json` is promoted byte for byte from the PR's
-  validated CI artifact `ground-beetle-manifest-<sha>`; post-deploy must report
-  `build=27a70f3ee60a` (or the digest of whatever head merges).
+- **CI finding, fixed in `74aabaa`:** the PR's first CI run `47452947687` started
+  with a cold package cache and regenerated a manifest with shiny 1.15.0 and ggplot2
+  4.0.5 from live CRAN plus a new compiled dependency, watcher 0.2.0. setup-r lists
+  RSPM (the 2026-07-15 snapshot) and CRAN (a live mirror) as two repos and pak takes
+  the newest version across both; the October runs hid this behind a warm cache.
+  `CRAN` now points at the same snapshot in `ci.yml` and `refresh-data.yml`, so the
+  deployed package closure does not change. Until this PR merges, a cold-cache CI
+  run on `main` (for example the merge of #25 alone) will fail its byte-match step
+  for the same reason; that failure is the CI environment, not #25's content.
+- **Manifest promotion:** CI run `47455394127` on `74aabaa` regenerated the
+  manifest with the same 91 packages and versions (terra 1.8-50, no neonUtilities)
+  and uploaded `ground-beetle-manifest-74aabaa80fef458dea323b5ceb07de3099b21e72`;
+  it is committed byte for byte (sha256 `444ff7f4...6e55e`). Besides the six app
+  checksums it differs only in glue's `Built` stamp (RSPM rebuilt the snapshot
+  binary on 2026-12-01) and pak's install metadata for plotly 4.12.0 (same version,
+  same repository). `scripts/verify_bundle.R` then passes locally.
+- **Expected after merge:** post-deploy must report `build=27a70f3ee60a` (the digest
+  covers app code and data, not the manifest).
 - **Residual risks:** the live Connect app still serves `main` (46 sites, old copy)
   until #25 and this PR merge; the 60-day schedule cutoff is 2026-12-21, so a merge
   before then re-arms the refresh schedule; the welcome dialog still opens on a first
