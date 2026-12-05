@@ -57,6 +57,68 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-04 17:20 MST - December polish candidate, stacked on PR #25 / [Claude]
+
+- **Scope and identity:** the 2026-12 suite polish brief plus the owner's README
+  addendum, on branch `polish/2026-12-cleanup` (draft PR against `main`), worked in
+  its own worktree. It is stacked on PR #25's head `edb2956` because #25 already
+  fixes every `main` finding in the 2026-12-04 probe and lint and carries the
+  review-branch candidate; this branch's own commits start at `8282bde`. No
+  statistic, estimator, QC rule, data schema or bundle changed. Driver package
+  decision: NONE (no Driver artifact or contract changed).
+- **Probe faults, checked against the code:** the job-level `NEON_TOKEN` and the em
+  dashes in the cover title, `server.R`, `ui.R` and `www/pincards.js` exist only on
+  `main`; PR #25 (`46f4579`) fixes them, and the em dashes left are code comments
+  and the PDF sanitizer's own regex. `www/app.js` is absent by design: nothing
+  references it and the shell-contract check passes. The publisher had no warning
+  for replacing a waiting candidate; `8282bde` adds one (warning and step summary,
+  never a block), unit-tested against a scratch repo.
+- **Review branch:** `automation/ground-beetle-data-refresh` (head `152f994`, 5 ahead
+  of `main`, 0 behind) is PR #25's data commits: the 47-site candidate with PUUM. The
+  2026-11-07 scheduled run `42376608807` ran `main`'s workflow, pulled the release
+  again and its publisher logged "No validated data change; no review branch
+  created", so the November build did not publish. Verdict: merge PR #25, which
+  contains the branch; issue #28 closes when post-deploy runs on that merge.
+- **App fixes and polish (commits `9d8b8b3`, `0c93b23`, `dbd5aeb`):** charts use the
+  page font stack; outside bar labels no longer clip; the phone community chart shows
+  the top 12 with abbreviated genus names; stray spaces before punctuation (`.noWS`)
+  and two contradicting tab intros are gone; the seasonal card greys its r under 6
+  years; the phone hero, the Meet cards, the QC heading and the Biogeography tables
+  are tighter; the toast no longer warns in the console.
+- **README and hygiene (`45123ae`, `060a427`):** the README follows the Small Mammal
+  model with a seven-step walkthrough and ten fresh screenshots (SRER, 1440 x 900 at
+  2x, plus one phone shot), each under 400 KB in `assets/` (not in the manifest); the
+  six pre-redesign screenshots were referenced only by the README and are removed.
+  `DATA-TAKEAWAYS.md` no longer describes the old tab layout. `.gitignore` adds
+  `.DS_Store` and `rsconnect/`. No secrets, tokens or local paths are tracked. No
+  LICENSE file exists (owner decision).
+- **Commands and results (macOS, R 4.5.2, after `060a427`):** R parse PASS;
+  `scripts/test_helpers.R` PASS; `scripts/test_server_restore.R` PASS; handler,
+  cover and shell-contract checks PASS; offline source of the app PASS; digest
+  equality PASS (`27a70f3ee60a`); `scripts/verify_bundle.R` passes the bundle,
+  oracle and release checks (47 bundles, 101,365 rows) and fails only on the
+  manifest checksums of the six edited app files, as expected until the CI
+  artifact is promoted; actionlint reports 3 findings that all exist on `edb2956`
+  (2 SC2016 info, 1 SC2034 warning).
+- **Browser walk (Playwright Chromium, port 7417, after `060a427`):** desktop 1440 x
+  900 and phone 375 x 812; SRER, HARV, BARR and PUUM through all seven tabs; QC
+  inspector, QC report and per-flag CSV, data zip, PDF report and chart PNG
+  downloads all produce files. Zero page errors, zero failed responses, no
+  zero-width widgets, no empty plots, no horizontal overflow, no em dashes; console
+  shows only the bootstrap-datepicker DEPRECATED language-code notices. The server
+  ran from a scratch library holding only the README's 15 packages, which proves
+  the README install line is complete.
+- **Expected after merge:** `manifest.json` is promoted byte for byte from the PR's
+  validated CI artifact `ground-beetle-manifest-<sha>`; post-deploy must report
+  `build=27a70f3ee60a` (or the digest of whatever head merges).
+- **Residual risks:** the live Connect app still serves `main` (46 sites, old copy)
+  until #25 and this PR merge; the 60-day schedule cutoff is 2026-12-21, so a merge
+  before then re-arms the refresh schedule; the welcome dialog still opens on a first
+  visit (lead's call); `plot_ly` prints "No trace type specified" a few times per
+  session, which predates this branch.
+- **Next action:** the lead merges PR #25, then this PR; confirm post-deploy green on
+  the merged digest and run the browser walk against Connect.
+
 ## 2026-10-26 MST - finish the 2026-10-18 audit, PR #25 candidate / [Claude]
 
 - **Scope:** every remaining Ground Beetle finding in the 2026-10-18 audit appendix

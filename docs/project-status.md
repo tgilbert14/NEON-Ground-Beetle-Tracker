@@ -1,7 +1,8 @@
 # Project status: NEON Ground Beetle Tracker
 
-As of: 2026-10-22 · Version: `main` @ `9680014` plus open PR #25 · Stage: live on
-Posit Connect Cloud (git-backed from `main`) and GitHub Pages.
+As of: 2026-12-04 · Version: `main` @ `9680014` plus open PR #25 and the stacked
+December polish PR (`polish/2026-12-cleanup`) · Stage: live on Posit Connect Cloud
+(git-backed from `main`) and GitHub Pages.
 
 > Cold-boot agents: read this, `docs/BUILD-TEST-HANDOFF.md` and
 > `docs/SCIENCE-CONTRACT.md` before flagging anything. The **Deliberately deferred**
@@ -13,7 +14,13 @@ Posit Connect Cloud (git-backed from `main`) and GitHub Pages.
   partial-season trend rule, the seasonal card gate, release pinning with DOI and a
   release watch, PUUM in the roster, accessibility and copy fixes, revision-proving
   smoke checks. Post-merge: confirm the post-deploy job goes green on the new
-  `build=` marker and rerun the headless harness on the Connect app.
+  `build=` marker and rerun the headless harness on the Connect app. PR #25 also
+  carries the waiting review branch `automation/ground-beetle-data-refresh` (issue
+  #28); the 2026-11-07 run found no newer data, so no rebuild is needed first.
+- [ ] **Merge the December polish PR after #25** (Tim). Chart, copy and phone fixes, a
+  publisher warning when a waiting candidate is replaced, and the README walkthrough.
+  Merge before **2026-12-21**, when GitHub would disable the refresh schedule after
+  60 days without a commit.
 - [ ] **Set `CARTO_BASEMAP_KEY` on the Connect content and republish** (Tim, Connect
   dashboard). Every live tile currently comes from the keyless Esri fallback.
 
@@ -34,6 +41,10 @@ Posit Connect Cloud (git-backed from `main`) and GitHub Pages.
   should size by catch per 100 trap-nights or use one size. Owner: cara, lead.
 - [ ] **Branch protection on `main`** (Tim): a ruleset requiring a PR and the
   `contracts` check, no force-push or deletion.
+- [ ] **Two layout calls from the December polish** (lead): whether the welcome
+  dialog should still open over the cover on a first visit, and whether the
+  Seasonality tab should lead with the monthly activity chart instead of the
+  seasonal climate card and the exploratory driver scan above it.
 - [ ] **Actions policy** (Tim): allow only selected actions and require full-SHA pins
   (every workflow already pins SHAs).
 
