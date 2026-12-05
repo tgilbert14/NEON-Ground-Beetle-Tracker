@@ -261,11 +261,13 @@
         "Repository": "RSPM",
         "Date/Publication": "2026-01-24 07:50:02 UTC",
         "Built": "R 4.5.0; ; 2026-01-25 04:20:21 UTC; unix",
+        "RemotePkgRef": "plotly@4.12.0",
         "RemoteType": "standard",
-        "RemotePkgRef": "plotly",
+        "RemoteEtag": "\"2b86a27ac15ccedc2fe02d5d3e0d0f5f\"",
+        "RemotePackaged": "TRUE",
         "RemoteRef": "plotly",
         "RemoteRepos": "https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15",
-        "RemotePkgPlatform": "x86_64-pc-linux-gnu-ubuntu-22.04",
+        "RemotePkgPlatform": "source",
         "RemoteSha": "4.12.0"
       }
     },
@@ -700,7 +702,7 @@
         "Maintainer": "Jennifer Bryan <jenny@posit.co>",
         "Repository": "RSPM",
         "Date/Publication": "2026-04-17 05:11:01 UTC",
-        "Built": "R 4.5.0; x86_64-pc-linux-gnu; 2026-08-12 19:36:33 UTC; unix",
+        "Built": "R 4.5.0; x86_64-pc-linux-gnu; 2026-12-01 16:28:07 UTC; unix",
         "RemoteType": "standard",
         "RemotePkgRef": "glue",
         "RemoteRef": "glue",
@@ -3398,10 +3400,10 @@
       "checksum": "16d8f0cc826b436eac0cf2f6d479ec78"
     },
     "global.R": {
-      "checksum": "4414b2b39398fd0ab233d6581b0b67dc"
+      "checksum": "00c470dcf1958777405c7898ae4c73b3"
     },
     "R/helpers.R": {
-      "checksum": "c9fcc015ada099fad7fbb4c094a5b145"
+      "checksum": "e91c6e6beccebb5aa198cc86d971b514"
     },
     "R/map_picker.R": {
       "checksum": "898c4ede149a0ca0f4d8bf226b883657"
@@ -3416,10 +3418,10 @@
       "checksum": "216c332786e2afdd9ca9656aa4601d84"
     },
     "server.R": {
-      "checksum": "63d8a5bd6a5f04d967aa44f84001f4d8"
+      "checksum": "95405af17975049dfd4ef1f5e9bb442b"
     },
     "ui.R": {
-      "checksum": "d82fa06d7921eb5db41b21a88fd67207"
+      "checksum": "d0aa43e08605e6a03f0b8438526b890f"
     },
     "www/assets/ground-beetle-living-poster-840.webp": {
       "checksum": "a6f6ee5226fb85db35d1b850b44ee16e"
@@ -3431,10 +3433,10 @@
       "checksum": "5a93a5d1cf564d2d512048aafc3d17c6"
     },
     "www/pincards.js": {
-      "checksum": "a3a848d1415565367be6d0d032ed5169"
+      "checksum": "bb490f67309e48805e4b6b2cbb4ebc32"
     },
     "www/styles.css": {
-      "checksum": "235e11a8a7095100f531c854e8e152cf"
+      "checksum": "041ff8061ca425660ab6897477ba67e3"
     },
     "www/vendor/html-to-image-1.11.11.js": {
       "checksum": "1b01c7cd9fb375bd1fb395b3dfd31450"
