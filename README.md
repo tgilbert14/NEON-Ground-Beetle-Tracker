@@ -164,12 +164,15 @@ token in `NEON_TOKEN`; `.env.example` lists every setting the project reads.
   ready for review: ground-beetle". It warns when it replaces a candidate that was still waiting. A
   separate job opens an issue when NEON publishes a release newer than the pin.
 - **Deploy.** Posit Connect Cloud serves `main`. A person reviews and merges the refresh (or any other)
-  pull request, and that merge is the deploy. `.github/workflows/post-deploy.yml` then waits until the
+  pull request, and that merge is the deploy. `.github/workflows/live.yml` then waits until the
   live app serves the merged build and closes the refresh issue.
-- **Checks on every pull request.** `.github/workflows/ci.yml` parses every R file, runs the shell, cover
-  and message-handler checks and the helper and server tests, rebuilds the derived files and the
-  manifest and requires them to match what is committed, runs `scripts/verify_bundle.R`, and sources the
-  whole app offline.
+- **Checks on every pull request.** One workflow, `check` (`.github/workflows/check.yml`), has to pass.
+  It lints the workflows and scripts, parses every R file, runs the shell, cover and message-handler
+  checks and the helper and server tests, rebuilds the derived indexes in a scratch copy and compares
+  their content with what is committed, runs `scripts/verify_bundle.R`, starts the app and loads its
+  first page, and checks `manifest.json` (file checksums, then package versions and sources). Run the
+  same steps locally with `bash ci/local.sh`; after changing a published file, `node ci/manifest.mjs fix`
+  updates its checksum. [`ci/README.md`](ci/README.md) explains each step.
 
 ## Repo layout
 
@@ -185,7 +188,8 @@ scripts/            refresh, precompute, manifest writer, bundle verifier, tests
 docs/               the GitHub Pages cover (index.html), science contract, build log and project status
 assets/             README screenshots (not deployed)
 manifest.json       Posit Connect Cloud manifest (neonUtilities left out, terra pinned to 1.8-50)
-.github/workflows/  ci.yml, refresh-data.yml, post-deploy.yml
+.github/workflows/  check.yml, live.yml, refresh-data.yml
+ci/                 what the check and live workflows run (see ci/README.md)
 AGENTS.md           working rules for coding agents in this repo
 .env.example        every setting the project reads, with no values
 ```

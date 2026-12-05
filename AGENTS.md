@@ -41,9 +41,11 @@ rewrite, normalize, or discard it without explicit owner direction.
 ## Build, release, and data rules
 
 1. Runtime must boot from committed bundles without startup network dependencies.
-2. Never edit `manifest.json` by hand. Generate it in the pinned validator,
-   validate exact tracked files and dependency provenance, and promote only the
-   exact validated artifact.
+2. Never edit `manifest.json` by hand. After changing, adding or removing a
+   published file, run `node ci/manifest.mjs fix` and commit `manifest.json` with
+   the change (no R needed). The `check` workflow compares package names, versions
+   and sources with what it installs from the dated snapshot; when a dependency
+   really changes, commit the manifest that run built.
 3. Data refreshes must assemble a complete review candidate and retain a known-good
    bundle until the replacement passes. Automated refresh code must not push
    unchecked bytes directly to the watched branch.
@@ -51,8 +53,9 @@ rewrite, normalize, or discard it without explicit owner direction.
    identities. Do not weaken gates to make an environment pass.
 5. Every Shiny custom-message handler must accept exactly one payload argument,
    including handlers that ignore it.
-6. A release requires green tests on the exact review head and merge, exact
-   manifest equality, a matching Connect deployment, an app-specific semantic-ready
+6. A release requires a green `check` on the review head and merge (run
+   `bash ci/local.sh` before you push; `ci/README.md` explains each step), a
+   matching Connect deployment shown by the `live` workflow, an app-specific semantic-ready
    marker, and desktop/mobile Pages verification. HTTP 200 is not health.
 7. The Pages and in-app cover must use the suite Living Poster frame: one hook, one
    promise, one contextual CTA, one Driver route, locally served responsive art,

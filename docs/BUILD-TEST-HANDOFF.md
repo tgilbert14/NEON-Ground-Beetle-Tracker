@@ -57,6 +57,26 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-04 MST - suite `check` and `live` workflows replace ci.yml and post-deploy.yml / [Claude]
+
+- **Scope:** branch `ci/check-live` from `main` @ `3cf1087`. CI files and docs only;
+  no published file, data file or `manifest.json` changed, and `refresh-data.yml` is
+  untouched.
+- **What changed:** `ci.yml` became the shared `check` workflow (`check.yml` plus
+  `ci/`), and `post-deploy.yml` became the shared `live` workflow (`live.yml`, with
+  `ci/live.sh` calling `scripts/post_deploy_smoke.sh` on the same `build=` marker).
+  The manifest is no longer required to equal a CI rebuild byte for byte: file
+  checksums are compared with the files (`node ci/manifest.mjs check`, fix with
+  `node ci/manifest.mjs fix`), and package records by name, version and source. The
+  old in-place index rebuild plus `git diff --exit-code -- data` is now
+  `scripts/check_index_drift.R`, which rebuilds the indexes in a scratch copy and
+  compares content. The OpenBLAS probe, the exact-revision proof, the offline
+  source step and the manifest artifact uploads were dropped.
+- **Local proof:** `BOOT_PORT=7472 bash ci/local.sh` passed on macOS, R 4.5.2. A
+  hand-edited `data/precomputed.rds` made `check_index_drift.R` fail as intended.
+- **Next action:** get `check` green on the draft PR, then a person merges it and
+  confirms the first `live` run passes.
+
 ## 2026-12-04 17:20 MST - December polish candidate, stacked on PR #25 / [Claude]
 
 - **Scope and identity:** the 2026-12 suite polish brief plus the owner's README
