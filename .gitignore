@@ -2,6 +2,10 @@
 .Rhistory
 .RData
 .Ruserdata
+.DS_Store
+
+# legacy shinyapps.io deploy records (the app deploys from git to Connect Cloud)
+rsconnect/
 
 # refresh script scratch log (the bundled data/ rds files ARE committed)
 refresh_data.log

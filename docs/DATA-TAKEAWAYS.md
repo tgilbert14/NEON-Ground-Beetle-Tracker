@@ -4,6 +4,8 @@ _Suite audit, June 2026; figures recomputed October 2026. NEON DP1.10022.001 (Gr
 
 Recomputed on 2026-10-22 from the committed bundles (precompute fingerprint ab32503a02a5e027, the first 16 hex characters of the md5 of `precompute_fingerprint()`; the committed `data/precomputed.rds` carries the same fingerprint).
 
+PUUM joined the bundle in the 2026-10-26 refresh candidate, after this recompute, so the bundle now holds 47 sites; the figures below cover the 46 sites recomputed here.
+
 ## What the data actually shows
 
 All numbers below were recomputed from the 46 bundled `data/sites/<SITE>.rds` tables and
@@ -63,12 +65,14 @@ site index, **Bray-Curtis PCoA ordination** (`bray_ordination`, site x year unit
 **IndVal indicators** (`indicator_species`, 501 rows), and the species x site range table to
 `data/precomputed.rds` (25 KB, content-fingerprinted so a stale cache auto-invalidates).
 
-The app (`server.R`) renders Overview (community bar + naive occupancy + phenology heatmap +
-rank-abundance), Diversity (Hill q0/q1/q2, Hurlbert rarefaction, bout accumulation), Seasonality
-(monthly cpn + co-located NEON env overlays with a deseasonalized driver×lag scan), Trends
-(annual cpn OLS with a small-n-aware verdict), and Biogeography (richness/range map, PCoA,
-IndVal table). **Metric definition:** abundance = **catch per 100 trap-nights**
-(`effort = Σ unique(plotID, collectDate) trapnights`) — an **activity-density index, not true
+The app (`server.R`) renders Overview (community bar, naive detection frequency, "meet the
+beetles" cards, data-quality review), Diversity (Hill q0/q1/q2, Hurlbert rarefaction, bout
+accumulation, rank-abundance), Seasonality (the seasonal climate read, an exploratory
+deseasonalized driver×lag scan with a permutation null, monthly cpn, phenology heatmap, optional
+env overlay), Trends (annual cpn OLS with a small-n-aware verdict), Biogeography (same-size site
+map or one species' range map, PCoA, IndVal table, site comparison table), Search (find a beetle,
+filter sites) and About. **Metric definition:** abundance = **catch per 100 trap-nights**
+(`effort = Σ unique(plotID, collectDate) trapnights`), an **activity-density index, not true
 density**. Richness-type metrics use `species_level == TRUE` only; abundance counts every beetle.
 
 ## Critical findings by lens
@@ -81,24 +85,25 @@ density**. Richness-type metrics use `species_level == TRUE` only; abundance cou
   ranks on a handful of points. Rainfall (`precip_mm`) is missing at 27 of 46 sites in the
   bundled environment data, and the app says so on the env source note.
 - **[good] Parity is otherwise strong:** map-picker front door, codebook+README zip export,
-  PDF report, permutation null, content-fingerprinted precompute cache — all on par with the suite.
+  PDF report, permutation null, content-fingerprinted precompute cache: all on par with the suite.
 
 ### Ecological (carabid pitfall domain)
-- **[high] "Abundance" is activity-density, surfaced honestly but easy to misread.** Pitfall catch
-  conflates true density with movement/activity — a fast-running `Pasimachus` or `Cicindela` is
+- **[resolved] "Abundance" is activity-density, surfaced honestly but easy to misread.** Pitfall catch
+  conflates true density with movement/activity: a fast-running `Pasimachus` or `Cicindela` is
   over-represented vs a sedentary species. The app says "catch per 100 trap-nights" everywhere
-  (good) but the verdict banners ("most abundant: X — 69%") still read as abundance. *Fix:* one
+  (good) but the verdict banners ("most abundant: X, 69%") still read as abundance. *Fix:* one
   sentence in the Overview info-pop: "pitfall catch ∝ activity × density, so active surface
-  hunters score high."
+  hunters score high." The community chart's info-pop now carries that sentence.
 - **[resolved] Detection-frequency denominator.** `occupancy_table` now divides by every
   sampled plot-bout from the effort rows, including bouts with no carabid catch. It is still a
   naive detection frequency, not detection-corrected occupancy.
-- **[med] Species-poor sites lean on the thinnest ID base.** GUAN (40.8% of 49 individuals)
+- **[resolved] Species-poor sites lean on the thinnest ID base.** GUAN (40.8% of 49 individuals)
   and LAJA (33.2%) leave a large share at a coarser rank before richness is computed.
   *Fix:* show the species-level **individual count** (not just the % excluded) next to
-  richness at these sites so users see the small base.
+  richness at these sites so users see the small base. The Diversity note now reads "Richness
+  counts N species over M individuals identified to species".
 
-### Data science (Quinn — analysis-readiness)
+### Data science (Quinn, analysis-readiness)
 - **[not reproduced] Bundle portability.** The June audit saw a fresh `readRDS()` crash on
   ALTREP string columns. On the current bundles a vanilla `Rscript` reads every site, `nrow()`
   and `names()` work, and `collectDate` is a `Date`.
@@ -112,7 +117,7 @@ density**. Richness-type metrics use `species_level == TRUE` only; abundance cou
   (|r| 0.22 to 0.91; SRER green-up r = -0.50 at 12 months, HARV green-up r = -0.61 at 4 months,
   STER air temperature r = +0.22 at 8 months) but the rotation-null permutation p-values run
   **0.06 to 1.00**; none beats chance over the 13 to 65 driver x lag candidates. The app **correctly** gates the loud verdict word on this p (demotes to
-  "Apparent"). *Keep this machinery; do not "fix" the stats — the inputs are weak, as expected for
+  "Apparent"). *Keep this machinery; do not "fix" the stats; the inputs are weak, as expected for
   consumers in this cascade.*
 - **[med] Trend p-values are suppressed below 6 years (SOAP, TEAK, YELL); 43/46 sites are
   trend-testable.** A trend reads "statistically clear" only when it also holds without the
@@ -122,22 +127,23 @@ density**. Richness-type metrics use `species_level == TRUE` only; abundance cou
   (OSBS), 8 apparent changes (ABBY, BARR, DEJU, DSNY, HEAL, JORN, MLBS, UNDE), 3 sites with
   too few years (SOAP, TEAK, YELL) and 32 flat. A 6 to 11 year OLS on annual cpn is still a
   low-power, autocorrelated series.
-- **[med] PCoA axes explain only 7% / 5% of variance.** The ordination is legible but the first two
+- **[med, partly resolved] PCoA axes explain only 7% / 5% of variance.** The ordination is legible but the first two
   axes carry little structure; biome clustering is weak in 2-D. *Fix:* print the var-explained on the
   plot (already computed in `attr(o,"var_explained")`) and add one line that low % = high
-  community turnover, not a failed ordination.
+  community turnover, not a failed ordination. The axis titles now print the % explained; the
+  turnover line is still to add.
 
-## Honest-stats & caveats — what this app must NOT be read to claim
+## Honest-stats & caveats: what this app must NOT be read to claim
 
 - **Not "beetles are declining/booming here."** A 6 to 11 year, autocorrelated annual series is
   underpowered; the verdict is direction and a p-value, never a population trajectory.
 - **Not "this driver controls beetle activity."** Every site's best env correlation fails its
   permutation null (p >= 0.06 at all 46 sites). The Seasonality "tracking" panel is a hypothesis-generator, not
   evidence of an environmental control on carabid activity.
-- **Not "true abundance/density."** Every count is **activity-density** (pitfall catch) — biased
+- **Not "true abundance/density."** Every count is **activity-density** (pitfall catch), biased
   toward active, large, surface-active species. Comparisons across very different body plans
   (tiger beetles vs litter specialists) are not density comparisons.
-- **Not "intact native richness" at STEI/UNDE/WOOD/TREE** — those communities are
+- **Not "intact native richness" at STEI/UNDE/WOOD/TREE**: those communities are
   numerically dominated by introduced European carabids.
 - **Richness at GUAN and LAJA rests on a small identified base** (about 41% and 33% of
   individuals never reach species); treat those counts as lower-confidence.
@@ -162,6 +168,6 @@ exactly as the suite's hard-won truths predict:
   missing from the bundled environment data at 27 of 46 sites, including JORN.
 - **For the integrator (Driver Cascade):** feed this app's *pooled, species-level* activity-density
   and the per-site green-up overlay, NOT the per-site env correlations (they don't survive the null).
-  The one robust suite link — **temperature → green-up onset** — sits upstream of this rung; beetles
+  The one robust suite link, **temperature → green-up onset**, sits upstream of this rung; beetles
   corroborate the plant signal's timing (June–July activity peak tracking warm-season green-up)
   without adding an independent confirmed climate→consumer coupling.
