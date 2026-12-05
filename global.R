@@ -54,7 +54,18 @@ add_suite_basemap <- function(map, variant = "light_all", noWrap = FALSE) {
 # ---- helpers + metadata ---------------------------------------------------
 source("R/site_metadata.R", local = FALSE)
 source("R/helpers.R", local = FALSE)
-source("R/seasonal_env.R", local = FALSE) # the cascade's seasonal-aggregate driver read (beetles: lag-0 fast responder)
+# Each site's stated climate driver (R/climate.R, the same file in every app of
+# the suite): Daymet seasons, the site's climate setting, and the driver stated
+# for that setting before any test. CLIM_FEED is this app's yearly catch per 100
+# trap-nights per site with its thin years marked (scripts/build_annual_signals.R).
+source("R/climate.R", local = FALSE)
+CLIM <- tryCatch(climate_load("data/climate.rds"), error = function(e) NULL)
+CLIM_FEED <- tryCatch({
+  f <- readRDS("data/annual_signals.rds")
+  f[f$signal == "beetle_activity", c("site", "year", "value", "effort", "thin", "note"), drop = FALSE]
+}, error = function(e) NULL)
+# The other seasons shown one click away, never on the main card.
+CLIM_EXPLORE <- c(precip_gs = 0L, temp_spring = 0L, precip_winter = 0L)
 source("R/map_picker.R", local = FALSE)   # reusable national site-picker map (flagship front door)
 
 # ---- NEON data product ----------------------------------------------------
@@ -308,7 +319,7 @@ BUNDLE_RELEASE <- tryCatch(readRDS(file.path("data", "release.rds")), error = fu
 # fixed list come every data/env/*.rds bundle, sorted by name in C order (the
 # Small Mammal sync step can change them).
 DDL_DIGEST_FILES <- c("global.R", "ui.R", "server.R", "R/helpers.R", "R/map_picker.R",
-                      "R/report_pdf.R", "R/sampling_notes.R", "R/seasonal_env.R", "R/site_metadata.R",
+                      "R/report_pdf.R", "R/sampling_notes.R", "R/climate.R", "R/site_metadata.R",
                       "www/styles.css", "www/pincards.js", "data/precomputed.rds",
                       "data/search_index.rds", "data/release.rds",
                       file.path("data/env", sort(list.files("data/env", pattern = "[.]rds$"),

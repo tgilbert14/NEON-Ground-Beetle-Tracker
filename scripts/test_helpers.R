@@ -571,4 +571,29 @@ assert(eb$status[eb$year == 2020L] == "no rate" && is.na(eb$cpn_per_100_trapnigh
          effort_table_display(eb)$Status[eb$year == 2020L] == "no rate",
        "the effort table marks CLBJ 2020 as having no rate")
 
-cat("OK: Ground Beetle effort, zero-catch, taxonomy, detection, QC, and legacy contracts passed.\n")
+# ---- the site's stated climate driver (R/climate.R) --------------------------
+# The lead driver comes from the site's climate setting through the stated
+# table, never from a search. Thin years are not used.
+source("R/climate.R")
+clim_b <- climate_load("data/climate.rds")
+clim_feed <- readRDS("data/annual_signals.rds")
+clim_feed <- clim_feed[clim_feed$signal == "beetle_activity", ]
+clim_card <- function(s) {
+  f <- clim_feed[clim_feed$site == s & !clim_feed$thin & is.finite(clim_feed$value), c("year", "value")]
+  t <- climate_driver_test(clim_b, s, "beetle_activity", f, explore = c(precip_gs = 0L, temp_spring = 0L), nperm = 300L)
+  list(test = t, lines = climate_card_lines(t, "Beetle catch rate", "ground beetles"))
+}
+cs <- clim_card("SRER"); ch <- clim_card("HARV")
+assert(identical(cs$test$setting$setting, "monsoon_desert") &&
+        identical(cs$test$links$driver[cs$test$links$role == "lead"], "precip_monsoon") &&
+        grepl("Expected main driver: July to September rain", cs$lines$driver, fixed = TRUE),
+      "Santa Rita's beetle card states July to September rain as the expected main driver")
+assert(identical(ch$lines$tier, "none") && grepl("No weather driver is stated", ch$lines$driver, fixed = TRUE),
+      "a forest site's beetle card states no weather driver")
+assert(!grepl("drives|causes|explains", paste(unlist(cs$lines), collapse = " ")),
+      "the card never says drives, causes or explains")
+lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
+assert(lp[1] != lp[2] && identical(label_positions(10, 3), "top center"),
+      "label_positions puts the years of close points on different sides")
+
+cat("OK: Ground Beetle effort, zero-catch, taxonomy, detection, QC, legacy and climate-driver contracts passed.\n")

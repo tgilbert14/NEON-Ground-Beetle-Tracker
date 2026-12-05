@@ -3114,6 +3114,12 @@
     "data/annual_signals.rds": {
       "checksum": "681d4b01b0e0507a5470cd06bfad60a5"
     },
+    "data/climate.rds": {
+      "checksum": "7996ccc3a5c60d351502d88b960cac1c"
+    },
+    "data/driver_priors.csv": {
+      "checksum": "fbe7a486cdfa6de7ff5a74a4c9256d55"
+    },
     "data/env/ABBY.rds": {
       "checksum": "7ab41721cc285cd950c65775f7c43658"
     },
@@ -3403,10 +3409,13 @@
       "checksum": "16d8f0cc826b436eac0cf2f6d479ec78"
     },
     "global.R": {
-      "checksum": "2ee9c01a0817c5488a2896cf14698549"
+      "checksum": "5d30e9420eef0e0accb179f0c91b8db4"
+    },
+    "R/climate.R": {
+      "checksum": "969b6ac65549e6843dacb51fe1747588"
     },
     "R/helpers.R": {
-      "checksum": "3c2c4a01a82929accc7a138666b6a2ef"
+      "checksum": "1230dc2530d696d5ca22b61e3a371071"
     },
     "R/map_picker.R": {
       "checksum": "898c4ede149a0ca0f4d8bf226b883657"
@@ -3417,17 +3426,14 @@
     "R/sampling_notes.R": {
       "checksum": "4a87fc280d66fc61e20b5e046a12d7b4"
     },
-    "R/seasonal_env.R": {
-      "checksum": "dac63e6aa78b665e297bfc608b7e86b0"
-    },
     "R/site_metadata.R": {
       "checksum": "216c332786e2afdd9ca9656aa4601d84"
     },
     "server.R": {
-      "checksum": "d069282e305b83d484ce7e4d8627fdad"
+      "checksum": "15fcd6c817bab4dbc9eae580e4507ef8"
     },
     "ui.R": {
-      "checksum": "920ded1f8bdd7d0c40f527e9b6477773"
+      "checksum": "39128192fac541e9277e4e1ed84521c0"
     },
     "www/assets/ground-beetle-living-poster-840.webp": {
       "checksum": "a6f6ee5226fb85db35d1b850b44ee16e"
@@ -3442,7 +3448,7 @@
       "checksum": "bb490f67309e48805e4b6b2cbb4ebc32"
     },
     "www/styles.css": {
-      "checksum": "20dddec2edcb0f50c1a88b6dab6ffd6b"
+      "checksum": "8dfce3e2777cded00de491df22b8c7a7"
     },
     "www/vendor/html-to-image-1.11.11.js": {
       "checksum": "1b01c7cd9fb375bd1fb395b3dfd31450"

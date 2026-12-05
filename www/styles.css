@@ -439,6 +439,19 @@ body {
 .ec-seasonal-caveat { margin-top: 7px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
 .ec-seasonal-caveat .bi { font-size: 12px; margin-right: 3px; opacity: .85; }
 .ec-seasonal-note a, .ec-seasonal-caveat a { color: var(--ec-rail-text, var(--ec-rail)); font-weight: 700; text-decoration: underline; }
+/* the site's stated climate driver: three lines and one link */
+.ec-climate { margin-bottom: 16px; }
+.ec-clim-line { font-size: 14.5px; line-height: 1.45; color: var(--ink); margin-top: 6px; }
+.ec-clim-setting { font-weight: 800; }
+.ec-clim-caveat { color: var(--muted); font-size: 13.5px; }
+.ec-clim-more { margin-top: 9px; font-size: 13px; }
+.ec-clim-more a { color: var(--ec-rail-text, var(--ec-rail)); font-weight: 700; text-decoration: underline; }
+.ec.rail-weak .ec-clim-more a { color: var(--ink); }
+.clim-note, .clim-context { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 8px 0; }
+.clim-note b { color: var(--ink); }
+.clim-table-wrap { overflow-x: auto; }
+.clim-table { font-size: 12.5px; width: 100%; }
+.clim-table th, .clim-table td { padding: 4px 6px; }
 
 [data-bs-theme="dark"] .ec { background: linear-gradient(180deg, #12241a 0%, var(--paper) 100%);
   box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }

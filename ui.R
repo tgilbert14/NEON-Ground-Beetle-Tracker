@@ -340,16 +340,15 @@ ui <- bslib::page_fillable(
       nav_panel(
         title = tagList(bs_icon("calendar-heart"), " Seasonality"), value = "seasonality",
         uiOutput("seasonVerdict"),
+        # the site's stated climate driver leads; the monthly scan below is for exploring
+        uiOutput("climateDriver"),
         conditionalPanel("output.hasEnv == true",
           card(full_screen = TRUE,
-            card_head("calendar-range", "Does beetle activity track its limiting season?",
+            card_head("calendar-range", "Explore other timings",
               info_pop("Driver comparison",
                 p("For every co-located NEON driver, we scan lags 0–12 months and keep the ", tags$b("strongest correlation"), " with monthly catch-per-effort, after ", tags$b("deseasonalizing"), " both (so r reflects year-to-year anomalies, not the shared summer peak)."),
                 p(tags$b("Reading r:"), " it runs −1…+1, where sign is the direction and size is how tightly they move together. It is ", tags$b("not"), " the % of activity explained (that's r²). Colour encodes the driver's identity; bar side-of-0 encodes the sign."),
                 p(class = "qa-cite", bs_icon("exclamation-triangle"), " Correlation, not cause. Drivers co-vary and many lags are scanned, so read it as a lead to investigate."))),
-            # LEAD with the prior-first seasonal read; the best-of-N dredge is
-            # demoted below it (and dimmed when its permutation isn't significant).
-            uiOutput("seasonalDriver"),
             div(id = "envDredgeBlock", class = "env-dredge",
               div(class = "env-dredge-head",
                 uiOutput("envDredgeEyebrow", inline = TRUE),
