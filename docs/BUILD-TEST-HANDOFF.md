@@ -57,6 +57,53 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-04 MST - effort audit D2 to D7 and the Atlas feed, draft PR candidate / [Claude]
+
+- **Scope:** branch `effort/2026-12` from `main` @ `ea9b5d9` in its own worktree,
+  following `neon-polish-2026-12/EFFORT-BUILD-BRIEF.md` and the audit
+  `effort-audit/ground-beetle.md`. Approved fixes D2 to D7 and the Atlas feed. Out of
+  scope: the Atlas side (D1, D8), new per-trap fields in the producer, and
+  `R/seasonal_env.R` with the driver cards. No site bundle changed;
+  `data/precomputed.rds` (schema 2, now with `site_years`), `data/search_index.rds`
+  and the new `data/annual_signals.rds` were rebuilt from the committed bundles. No
+  NEON download was made.
+- **Audit numbers reproduced** (macOS, R 4.5.2): 299 of 33,550 plot-bouts with traps
+  open more than 21 days per trap; the eight no-rate site-years exactly (CLBJ, DSNY,
+  JERC, ORNL, OSBS, SERC, TALL 2020; YELL 2022); CLBJ 2020 1.28 on 392 trap-nights;
+  SERC 2020 13.89; YELL 2022 3,558 trap-nights, all long; HARV Bray-Curtis 0.42 to
+  0.28; RMNP kept-plot ratio 0.53; GUAN 2021 Atlas 2.38 to 0.037; SRER 2021 Atlas 10.3
+  to 5.14. *H. pensylvanicus* KONA 8.28 and STER 7.66 (the audit's 8.22 and 7.63 kept
+  long plot-bouts in).
+- **What changed:** long deployments leave every rate and get a QC flag; thin years
+  (under half the site's median trap-nights, or no rate) are grey and out of every
+  trend fit; range map, ordination, IndVal and the site table work per trap-night;
+  IndVal fidelity counts plot-years with 5 or more bouts; the kept-plot note at BARR,
+  MOAB, ORNL, PUUM and RMNP; the detection-frequency trap note; "How this site was
+  sampled" (`R/sampling_notes.R`) on every effort chart, in About and on a PDF page;
+  `effort_by_year.csv` and `sampling_notes.csv` in the zip; the feed
+  `data/annual_signals.rds` under `neon-annual-signals-v1`, checked by `ci/test.sh`
+  (`identical()` to a rebuild), `scripts/verify_bundle.R` (recount) and the refresh
+  workflow (two builds, same bytes).
+- **Lead decisions to confirm:** BARR has no plot-year with 5 bouts, so its fidelity
+  cannot be assessed; `indicator_species()` leaves out a species when such a site would
+  outscore its best indicator value on specificity (5 species, BARR has no indicator
+  species). The long-deployment and no-rate ceilings in `verify_bundle.R` (2% and 5%)
+  are provisional until cara signs them.
+- **Side effects outside the brief's list:** the seasonal card and the driver scan read
+  the shared rate helpers, so long deployments leave them too: the card's lead
+  association moves at 14 sites (STER loses its adjusted-p pass, DEJU loses its card)
+  and the scan's top hit changes at 5. Six trend verdicts change (ABBY, DEJU, DELA,
+  HEAL, MLBS, TEAK). The PR body has the full before and after table.
+- **Commands and results:** `BOOT_PORT=7412 bash ci/local.sh` PASS (static, parse,
+  `ci/test.sh` with the feed `identical()` check, boot, manifest 116 files); build digest
+  `fe3df6ca80cd`. The feed check fails as intended when one value moves by 1e-6.
+  Headless Chromium at 1440 x 900 and 390 x 844 on SRER, CLBJ, YELL and RMNP across
+  Trends, the sampling dialog, Overview, Seasonality, Biogeography and About: no
+  console errors, no page-level overflow. Shots:
+  `neon-polish-2026-12/shots/effort/ground-beetle/`.
+- **Next action:** the lead reviews and merges; the Atlas session switches to the feed
+  (D1, D8); cara signs the ceilings; the driver change follows.
+
 ## 2026-12-04 MST - suite `check` and `live` workflows replace ci.yml and post-deploy.yml / [Claude]
 
 - **Scope:** branch `ci/check-live` from `main` @ `3cf1087`. CI files and docs only;

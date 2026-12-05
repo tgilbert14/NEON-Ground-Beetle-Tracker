@@ -57,8 +57,11 @@ and the [GitHub Pages cover](https://tgilbert14.github.io/NEON-Ground-Beetle-Tra
    ![The monthly activity curve for SRER, with peaks in April and September, above the start of the phenology heatmap](assets/walkthrough-06-seasonality.png)
 
 7. **Open Trends.** Each point is one year's catch per 100 trap-nights, with a least-squares trend line.
-   Dashed lines mark NEON's design changes (4 to 3 traps per plot in 2018, 10 to 6 plots in 2023), and
-   the banner calls a trend clear only if it also holds without 2023 and without partial-season years.
+   Dashed lines mark NEON's design changes (4 to 3 traps per plot in 2018, 10 to 6 plots in 2023) and
+   light bands mark gaps (2020, the 2022 Yellowstone flood, years with no rate). A grey year had too
+   little comparable trapping and stays out of the line. The banner calls a trend clear only if it also
+   holds without 2023 and without partial-season years. The line under the chart opens **How this site
+   was sampled**: the site's effort in each year and its dated notes, with NEON's sources.
 
    ![The Trends tab for SRER, 2016 to 2023, with a banner reading roughly flat, p = 0.73, and dashed markers at the 2018 and 2023 design changes](assets/walkthrough-07-trends.png)
 
@@ -71,9 +74,10 @@ and most abundant species. **Browse all 47 sites** under the map gives the same 
 **Meet the beetles.** Cards for the six most-caught named species at the site, with a short note on the
 genus where one is known and a marker on introduced European species.
 
-**Biogeography.** A national map that can show one species' range, sized by local abundance; a
-Bray-Curtis ordination of every site-by-year community; each site's indicator species (Dufrêne-Legendre
-IndVal); and a site table labelled as observed totals, not a ranking.
+**Biogeography.** A national map that can show one species' range, with dot area set by its catch per
+100 trap-nights at each site; a Bray-Curtis ordination of every site-by-year community in catch per 100
+trap-nights; each site's indicator species (Dufrêne-Legendre IndVal); and a site table with observed
+totals beside catch per 100 trap-nights, neither of them a ranking.
 
 ![The Biogeography tab: the national site map with SRER highlighted, a note that the species count is not a ranking, and the ordination card below](assets/highlight-biogeography.jpg)
 
@@ -88,9 +92,10 @@ unless a permutation test says its best match beats chance.
 **Compare two sites.** Choose **Compare with** in the panel under the map to overlay a second site on the
 Diversity and Seasonality charts.
 
-**Downloads.** A one-page PDF site report; the site's records as a tidy table zipped with a column codebook
-and a provenance README; each chart as a PNG with any pinned cards; and the rows behind every QC flag as
-CSV.
+**Downloads.** A PDF site report, with a page on how the site was sampled; the site's records as a tidy
+table zipped with a column codebook, the effort by year (`effort_by_year.csv`), the dated sampling notes
+(`sampling_notes.csv`) and a provenance README; each chart as a PNG with any pinned cards; and the rows
+behind every QC flag as CSV. Every CSV that carries a count also carries the trap-nights and the rate.
 
 **Phone layout.** The same app at phone width, with the site band and tiles reflowed to fit.
 
@@ -103,21 +108,21 @@ Definitions and caveats are copied from the app's help text, methods dialog and 
 
 | Number | How it is computed | How to read it |
 | --- | --- | --- |
-| Catch per 100 trap-nights (activity-density) | 100 × individuals ÷ trap-nights. Effort is resolved from distinct collected trap records before taxon catches are joined, so sampled bouts with zero Carabidae stay in the denominator. | An activity-density index, not population density. Pitfall catch ∝ activity × density, so fast, large, surface-active hunters score high regardless of true abundance. Per-trap-night effort absorbs the 2018 change from 4 to 3 traps per plot. In 2023 NEON cut sampling from 10 plots to 6, and the plots it kept can catch more or fewer beetles than the old set, so the 2023 value is not directly comparable with earlier years. |
+| Catch per 100 trap-nights (activity-density) | 100 × individuals ÷ trap-nights. Effort is resolved from distinct collected trap records before taxon catches are joined, so sampled bouts with zero Carabidae stay in the denominator. A plot-bout whose traps stayed open more than 21 days on average (trap-nights ÷ traps; the usual bout is 14) is a long deployment and leaves every rate, its beetles and its trap-nights alike: 299 of 33,550 plot-bouts in RELEASE-2026, most in 2020 (COVID-19) and at YELL in 2022 (the flood). | An activity-density index, not population density. Pitfall catch ∝ activity × density, so fast, large, surface-active hunters score high regardless of true abundance. Per-trap-night effort absorbs the 2018 change from 4 to 3 traps per plot. In 2023 NEON cut sampling from 10 plots to 6, and the plots it kept can catch more or fewer beetles than the old set, so the 2023 value is not directly comparable with earlier years; where the kept plots caught under 0.8 or over 1.25 times the old rate in 2017 to 2022 (BARR, MOAB, ORNL, PUUM, RMNP) the site's notes say so. The trap-nights tile counts every trap-night; the rates use the rest. |
 | Individuals | Every beetle trapped in the date window, including records left at genus or family. | Total abundance, before any effort correction. |
 | Species (richness) | Distinct species among records named to species, keyed on NEON's expert-taxonomist rank with a scientific-name test as backstop. | Records left at genus or family are kept in total abundance but excluded from every richness-type metric, so they can't inflate diversity. A long singleton tail means richness is a minimum. |
 | Effective species (Hill numbers) | q0 richness (all species count equally); q1 exp(Shannon), common species; q2 inverse Simpson, dominant species (Hill 1973; Jost 2006). | When q1 sits near q0 the community is even; far below, a few species dominate. The banner calls evenness q1/q0 of 0.6 or more even, 0.35 to 0.6 moderately uneven, and below 0.35 dominated by a few species. |
 | Rarefaction | Expected species in a random subsample of n individuals (Hurlbert 1971), with an approximate ±1 SD band (an independent-species approximation; Heck et al. 1975). | Comparing at equal n stops a site that simply caught more beetles from looking falsely richer. |
 | Species accumulation | Cumulative species as sampled plot-bouts accumulate, averaged over random bout orders (Gotelli & Colwell 2001). | A flattening curve means the site's fauna is well sampled. |
-| Detection frequency | Share of sampled plot × collection bouts in which each species was caught at least once. The denominator includes valid bouts with zero Carabidae. Species-level IDs only. | Not occupancy: it is not corrected for imperfect detection, and a pitfall encounter depends on movement as well as presence. |
-| Monthly activity | Mean catch per 100 trap-nights by calendar month, pooling every ground beetle trapped at the site, including records left at genus or family. | In the heatmap, a sampled month with none of a species is a real 0; a month never sampled is blank (a gap, not a zero). |
-| Trend | Annual catch per 100 trap-nights (raw counts when a bundle lacks effort) with an ordinary-least-squares line. | Under 6 years, the app shows the direction only. A trend is called clear only if p < 0.05 and it still holds (p < 0.05, same sign, at least 6 years) without the 2023 value and with partial-season years left out. A hollow marker is a partial-season year. |
+| Detection frequency | Share of sampled plot × collection bouts in which each species was caught at least once. The denominator includes valid bouts with zero Carabidae and leaves out long deployments. Species-level IDs only. | Not occupancy: it is not corrected for imperfect detection, and a pitfall encounter depends on movement as well as presence. A plot-bout is 4 traps before 2018 and 3 after, so detection is not comparable across 2018. |
+| Monthly activity | Mean catch per 100 trap-nights by calendar month, pooling every ground beetle trapped at the site, including records left at genus or family. Long deployments are left out, so a trap open for months cannot drop its whole effort into its collection month. | In the heatmap, a sampled month with none of a species is a real 0; a month never sampled is blank (a gap, not a zero). |
+| Trend | Annual catch per 100 trap-nights (raw counts when a bundle lacks effort) with an ordinary-least-squares line. A year whose trap-nights came mostly (over half) from long deployments has no rate: TALL, SERC, CLBJ, DSNY, OSBS, JERC and ORNL in 2020, and YELL in 2022. A year with under half the site's median trap-nights is thin. | Thin and no-rate years are drawn grey or banded and left out of the fit, and the year count in the banner counts only the years fitted. Under 6 years, the app shows the direction only. A trend is called clear only if p < 0.05 and it still holds (p < 0.05, same sign, at least 6 years) without the 2023 value and with partial-season years left out. A hollow marker is a partial-season year. |
 | Seasonal climate read | Each driver aggregated by season (monsoon rain Jul to Sep, winter rain Oct to Mar, spring temperature Mar to May), one value per year, correlated with the site's yearly catch rate in the same year. Partial-season years and 2023 are left out. | Per-site n is only a handful of years, so it is suggestive, not significant. Under 6 years it says there are too few to read a link, and it reads "Apparent" unless the season-corrected p is below 0.05. The multi-site test is in the NEON Cross-Product Response Atlas. |
 | Monthly driver scan | Both series deseasonalised, lags of 0 to 12 months scanned, the strongest correlation kept; a permutation null asks whether that best match beats chance. | Correlation, not cause. Drivers co-vary and many lags are scanned, so read it as a lead to investigate. |
-| Ordination | Each site × year community placed by Bray-Curtis dissimilarity (PCoA), across all bundled sites. | Similar communities sit close together; points from the same site or biome cluster. |
-| Indicator value (IndVal) | Dufrêne-Legendre IndVal (0 to 100) = 100 × specificity × fidelity. Specificity is the share of the species' abundance at that site; fidelity is the share of that site's samples (plot × year) where it turns up. | High on both marks a signature species of that place. Computed across all bundled sites. |
-| Site comparison | Observed totals per site. | Sites differ in habitat, years sampled and trapping effort, so these counts are not a ranking. |
-| Data-quality flags | High: the most abundant named species is an introduced European carabid. Warn: 25% or more of individuals not named to species; one species is 60% or more of the named catch; catch with no trap-night effort. Info: names not resolved to one species; 5 or more species seen just once. | Flags to verify, not errors. Flagged rows are kept, never deleted. |
+| Ordination | Each site × year community, in catch per 100 trap-nights, placed by Bray-Curtis dissimilarity (PCoA), across all bundled sites. Long deployments and years with no rate are left out. | Similar communities sit close together; points from the same site or biome cluster. A year with fewer plots or bouts is not read as a change in composition (HARV 2022 to 2023: 0.42 on raw counts, 0.28 per trap-night). |
+| Indicator value (IndVal) | Dufrêne-Legendre IndVal (0 to 100) = 100 × specificity × fidelity. Samples are every sampled plot × year, zero catch included. Specificity is the share of the species' mean catch per 100 trap-nights that is at that site; fidelity is the share of that site's plot-years with at least 5 collections where it turns up. | High on both marks a signature species of that place. Computed across all bundled sites. A site with no plot-year of 5 collections (BARR) has no fidelity, so a species whose indicator site could be BARR is not listed. |
+| Site comparison | Observed totals per site, with catch per 100 trap-nights beside them. | Sites differ in habitat and years sampled, so neither column is a ranking. |
+| Data-quality flags | High: the most abundant named species is an introduced European carabid. Warn: 25% or more of individuals not named to species; one species is 60% or more of the named catch; catch with no trap-night effort; long deployments (traps open more than 21 days) at a site where they leave a year with no rate. Info: names not resolved to one species; 5 or more species seen just once; long deployments at any other site. | Flags to verify, not errors. Flagged rows are kept, never deleted. |
 
 Design reference: Hoekman et al. 2017, *Ecosphere* 8(4):e01744 (the NEON ground-beetle sampling design).
 Introduced species follow Bousquet 2012 and Lindroth 1961-69.
@@ -131,9 +136,15 @@ Introduced species follow Bousquet 2012 and Lindroth 1961-69.
   data-through date, and the app shows them on the landing page, in About, in the export README and in
   the PDF report.
 - **Bundles:** one `data/sites/<SITE>.rds` per site, monthly climate overlays in `data/env/`, and the
-  cross-site index, ordination and indicators precomputed to `data/precomputed.rds`, so the app starts
-  without a network call. The bundles were last rebuilt on 2026-10-26; the scheduled pull on 2026-11-07
-  found no change.
+  cross-site index, effort by site-year, ordination and indicators precomputed to `data/precomputed.rds`,
+  so the app starts without a network call. The bundles were last rebuilt on 2026-10-26; the scheduled
+  pull on 2026-11-07 found no change.
+- **Atlas feed:** `data/annual_signals.rds` (suite contract `neon-annual-signals-v1`), built by
+  `scripts/build_annual_signals.R` from the same helpers, one row per site, year and signal:
+  `beetle_activity` (catch per 100 trap-nights, zero-catch bouts in, long deployments out) and
+  `beetle_richness_rare` (species expected in 50 species-level individuals, NA below 50), each with its
+  trap-nights, a `thin` flag and a `note` saying why. `ci/test.sh` rebuilds it and fails when the
+  committed file is not identical to the rebuild.
 - **Cite NEON:** NEON (National Ecological Observatory Network). Ground beetles sampled from pitfall traps
   (DP1.10022.001), RELEASE-2026. <https://doi.org/10.48443/q9ne-6b77>. NEON data are licensed
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

@@ -233,3 +233,36 @@ Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, wh
 stands (`CONTEXT` for composition and richness, `HOLD` for any annual series that
 includes 2023). PUUM adds one site outside the current Driver calendar; it changes no
 Driver input until the adapter is reviewed. No Driver artifact byte changed.
+
+## 2026-12-04 MST - effort audit addendum (`effort/2026-12` draft PR)
+
+What changed for Driver use (the effort audit, `neon-polish-2026-12/effort-audit/ground-beetle.md`):
+
+- **A feed for the Atlas, under a suite contract.** `data/annual_signals.rds`
+  (`neon-annual-signals-v1`) carries `beetle_activity` (per 100 trap-nights, every
+  sampled plot-bout counted, zero-catch ones too) and `beetle_richness_rare` (expected
+  species in 50 species-level individuals) for 393 site-years at 47 sites, each with
+  its trap-nights, a `thin` flag and a `note`. `ci/test.sh` fails when the committed
+  file is not `identical()` to a rebuild. The Atlas still reads the site bundles with
+  its own catch-only formula until its session switches (effort audit D1 and D8): at
+  SRER in 2021 that formula gives 10.3 per 100 trap-nights, the feed 5.14; at GUAN
+  2021, 2.38 against 0.037.
+- **Long deployments leave every rate.** 299 of 33,550 plot-bouts had traps open
+  more than 21 days per trap. Eight site-years have no rate (CLBJ, DSNY, JERC, ORNL,
+  OSBS, SERC and TALL in 2020; YELL in 2022); the feed keeps their rows, marked thin,
+  with the reason in `note`.
+- **The seasonal card and the driver scan moved without being edited.** Both read the
+  shared rate helpers, so their annual values now leave long deployments out. The
+  seasonal card's lead association changes at 14 sites; at STER it no longer survives
+  the adjustment (r -0.68 on 7 years, adjusted p under 0.001, became r -0.50 on 8,
+  adjusted p 0.43) and DEJU drops below the 3 years a card needs. The scan's top hit
+  changes at DEJU, NIWO, OAES, RMNP and SERC. Thin years still enter the card; the
+  driver change that follows decides whether they should.
+- **The 2023 kept plots** caught 0.53 to 1.42 times the old all-plot rate at five
+  sites (RMNP 0.53, ORNL 0.66, BARR 0.78, MOAB 1.31, PUUM 1.42); `site_index` carries
+  `kept_ratio` and `kept_plots` for every site. This is a note only.
+
+Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
+stands (`CONTEXT` for composition and richness, `HOLD` for any annual series that
+includes 2023). The feed is ready for the Atlas session to adopt; no Driver artifact
+byte changed.

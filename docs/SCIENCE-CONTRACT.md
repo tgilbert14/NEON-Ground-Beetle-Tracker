@@ -49,6 +49,21 @@ For an eligible scope:
 - Do not silently fall back to raw counts in a panel labelled catch per 100
   trap-nights.
 - Suppress or label unavailable when the denominator cannot be established.
+- Long deployments (effort audit D2, 2026-12). A plot-bout whose traps stayed open
+  more than 21 days per trap (trap-nights divided by traps sampled; the protocol
+  bout is 14 days) leaves both the catch and the trap-nights of every rate, and the
+  QC panel flags it (`longdeploy`). The trap-night tile and the effort totals still
+  count it. RELEASE-2026 has 299 such plot-bouts out of 33,550 (0.89%).
+- A site-year where long deployments gave more than half of its trap-nights has no
+  rate: CLBJ, DSNY, JERC, ORNL, OSBS, SERC and TALL in 2020 (COVID-19) and YELL in
+  2022 (the Yellowstone flood). The trend leaves the point out and the effort
+  table says "no rate".
+- A site-year is thin when its trap-nights, after long deployments leave, are under
+  half the site's median year. A thin year is drawn grey, keeps its value, and is
+  left out of every trend fit and verdict.
+- Every rate the app shows or exports carries its effort: the CSVs carry
+  trap-nights and catch per 100 trap-nights, and the zip adds
+  `effort_by_year.csv` and `sampling_notes.csv`.
 
 ### Species richness and composition
 
@@ -63,6 +78,15 @@ For an eligible scope:
   `scientificName_verbatim`. (Lead ruling 2026-10-21, audit item 15.)
 - Richness is observed/minimum richness unless an explicitly tested estimator and
   its uncertainty/support diagnostics are shown.
+- Composition is compared on effort, not raw catch (effort audit D3, D4, D6). The
+  ordination (Bray-Curtis, PCoA) and the indicator species use each species' catch
+  per trap-night in each site-year or plot-year; the range map sizes its dots by
+  catch per 100 trap-nights, with raw individuals in the tooltip; the site table
+  carries a catch per 100 trap-nights column. Site-years with no rate stay out.
+- Indicator-species fidelity counts only plot-years with at least 5 bouts, said in
+  one line under the table. A species is left out when a site whose fidelity cannot
+  be assessed (no such plot-years; today only BARR) would outscore its best
+  indicator value on specificity alone.
 
 ### Occupancy-like summaries
 
@@ -72,6 +96,9 @@ For an eligible scope:
   catch-conditioned detection share and must not be called occupancy.
 - No detection-probability correction is implied unless a separate reviewed model
   supports it.
+- A plot-bout is 4 traps before 2018 and 3 from 2018, so a plot-bout detects more
+  in the early years; the detection-frequency table says so in one line (effort
+  audit D7).
 
 ### Temporal trends
 
@@ -82,6 +109,16 @@ For an eligible scope:
   with earlier years. Trend charts and the PDF carry design-change markers at 2018
   and 2023 and the copy must not claim the 2023 change is normalised away. A
   plot-matched estimator is a separate HK-reviewed methods decision.
+- The 2023 kept-plot ratio (effort audit D5) is computed in `scripts/precompute.R`:
+  the 2017 to 2022 rate on the plots NEON kept for 2023, divided by the rate on
+  every plot. Where it falls outside 0.8 to 1.25 (RELEASE-2026: BARR 0.78, MOAB
+  1.31, ORNL 0.66, PUUM 1.42, RMNP 0.53) the site's sampling notes say how far
+  2023 reads high or low for that reason alone. It is a note only: no estimator,
+  fit or driver scan changes with it.
+- Every trend chart shows the site's design lines (dashed) and gap bands, each with
+  a dated note and its source, and a "How this site was sampled" link opens the
+  year-by-year effort table and the notes (`R/sampling_notes.R`). The COVID-19 band
+  is drawn only where the site's own 2020 was a gap.
 - A trend is tested only with at least 6 years (the suite standard); fewer years
   get a direction-only reading.
 - A trend verdict may say "statistically clear" only when the fit also holds,
@@ -108,6 +145,34 @@ For an eligible scope:
   circular-shift/permutation null.
 - Label surviving or non-surviving associations as exploratory. Never present the
   best lag/correlation from a scan as causal evidence.
+
+### The Atlas feed (`data/annual_signals.rds`)
+
+The Cross-Product Response Atlas reads this app's yearly signals from one file,
+built by `scripts/build_annual_signals.R` from the committed bundles with the app's
+own helpers, under the suite feed contract `neon-annual-signals-v1`:
+
+- A plain data frame with exactly `site` (chr), `year` (int), `signal` (chr),
+  `value` (num), `unit` (chr), `effort` (num), `effort_unit` (chr), `thin` (lgl)
+  and `note` (chr), one row per site, sampled year and signal. A year with no
+  sampling has no row; `note` is `""` when there is nothing to say.
+- `beetle_activity`: individuals per 100 trap-nights, every sampled plot-bout
+  counted (zero-catch ones too), long deployments left out of both parts. It is
+  the trend chart's yearly value. The Atlas used to divide by the trap-nights of
+  catch-bearing plot-bouts only, which inflated the rate (SRER 2021: 10.3 on 1,666
+  trap-nights, now 5.14 on 3,346; GUAN 2021: 2.38, now 0.037).
+- `beetle_richness_rare`: expected species-level taxa in 50 species-level
+  individuals (Hurlbert rarefaction, the Diversity tab's formula); NA below 50.
+- `effort` is the trap-nights behind the value; `thin` follows the thin and
+  no-rate rules above. A value stays filled on a thin row wherever it can be
+  computed; it is NA only with no trap-nights left (YELL 2022) or under 50
+  individuals, and `note` says why.
+- Values are rounded to 6 decimals, and the attributes (`contract`, `product`,
+  `release`, `data_through`, `thin_rule`, `signals`) carry no build date, so the
+  same bundles always give an `identical()` object. `ci/test.sh` rebuilds the feed
+  into a temporary file and fails on any difference; `scripts/verify_bundle.R`
+  recounts both signals for every site; the refresh workflow builds it twice and
+  compares bytes.
 
 ## Claims matrix
 
@@ -159,3 +224,9 @@ For an eligible scope:
    hard-coded trap count.
 8. Short time series and under-supported environmental scans fail closed.
 9. Bundle, UI, codebook, CSV, card, and PDF labels agree with this contract.
+10. Real-site regressions for the effort rules (`scripts/test_helpers.R`): CLBJ
+    2020 has no rate and the site rate is 3.44 per 100 trap-nights; SERC 2020 and
+    YELL 2022 have no rate; MLBS keeps its thin years out of the fit; HARV's
+    Bray-Curtis distance is 0.276; Apenes iviei's GUAN fidelity is 7 (not 55); RMNP's
+    kept-plot ratio is 0.53; the eight no-rate site-years are exactly the audit's;
+    SRER 2021 activity in the Atlas feed is 5.14.
