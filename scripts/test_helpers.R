@@ -379,4 +379,196 @@ jul <- seas_sp[seas_sp$mon == 7L, , drop = FALSE]
 assert(nrow(jul) == 2L && all(jul$cpn == 0),
        "a sampled month with no catch of a species must read 0, not a missing row")
 
+# ---- effort fixes on real sites from the committed bundle (December 2026) -----
+# Each test names the value before the change and the value after it. The
+# audit is neon-polish-2026-12/effort-audit/ground-beetle.md. The values are
+# RELEASE-2026's: the bundle is pinned to one release, so they hold until a
+# reviewed GBT_RELEASE bump, which re-pins them.
+real_site <- function(s) {
+  d <- clean_beetle(readRDS(file.path("data/sites", paste0(s, ".rds"))))
+  attr(d, "source") <- "neon"
+  d
+}
+near <- function(a, b, tol = 1e-6) length(a) == 1L && is.finite(a) && abs(a - b) < tol
+
+# Long deployments (traps open more than 21 days per trap) leave every rate.
+# CLBJ 2020: 10 such plot-bouts gave 5,370 of 5,762 trap-nights and no beetles.
+# Before: 0.09 per 100 trap-nights (5 over 5,762). After: no rate for 2020; its
+# normal bouts give 1.28 (5 over 392).
+clbj <- real_site("CLBJ")
+clbj_sy <- beetle_site_years(clbj)
+c20 <- clbj_sy[clbj_sy$year == 2020L, ]
+assert(c20$long_bouts == 10 && c20$trapnights_all == 5762 && c20$trapnights == 392 &&
+         isTRUE(c20$unavailable) && isTRUE(c20$thin) && near(c20$cpn, 100 * 5 / 392),
+       "CLBJ 2020: 10 long deployments, 392 comparable trap-nights, no rate")
+clbj_tr <- annual_trend(clbj, sy = clbj_sy)
+assert(is.na(clbj_tr$metric[clbj_tr$year == 2020L]) && !(2020L %in% attr(clbj_tr, "years_fit")) &&
+         2020L %in% trend_call(clbj_tr)$years_thin,
+       "CLBJ 2020 must have no trend value and stay out of the fit (was 0.09 per 100 trap-nights)")
+# SERC 2020: 7.39 per 100 trap-nights with every bout, 13.89 on the normal bouts.
+serc_sy <- beetle_site_years(real_site("SERC"))
+s20 <- serc_sy[serc_sy$year == 2020L, ]
+assert(isTRUE(s20$unavailable) && near(s20$cpn, 100 * 25 / 180), "SERC 2020: 25 beetles over 180 comparable trap-nights, no rate")
+# YELL 2022 (the flood): 3,558 trap-nights, all long, 0 beetles. Before: a 0.00 that read as a crash.
+yell_sy <- beetle_site_years(real_site("YELL"))
+y22 <- yell_sy[yell_sy$year == 2022L, ]
+assert(y22$trapnights_all == 3558 && y22$trapnights == 0 && isTRUE(y22$unavailable) && is.na(y22$cpn),
+       "YELL 2022 has no comparable trap-nights and no rate")
+# The site rate: every trap-night stays in the total, the rate drops long ones.
+clbj_row <- site_index_row(clbj, "CLBJ")
+assert(clbj_row$trapnights == 44156 && clbj_row$trapnights_rate == 38786 && near(clbj_row$cpn, 3.4419636),
+       "CLBJ site rate is 3.44 per 100 trap-nights over 38,786 trap-nights (was 3.02 over 44,156)")
+# The detection-frequency denominator loses the long plot-bouts with their catch.
+assert(attr(occupancy_table(clbj), "n_samp") == 858L, "CLBJ detection frequency counts 858 plot-bouts (was 868)")
+# The QC flag lists every long plot-bout, and the QC report binds it with the catch flags.
+clbj_q <- beetle_qc(clbj)
+lf <- Filter(function(f) f$key == "longdeploy", clbj_q$flags)
+assert(length(lf) == 1L && lf[[1]]$level == "warn" && lf[[1]]$n == 10L &&
+         nrow(clbj_q$sets$longdeploy) == 10L && all(clbj_q$sets$longdeploy$days_per_trap > 21),
+       "CLBJ long-deployment flag: warn, 10 plot-bouts, each over 21 days per trap")
+clbj_rep <- beetle_qc_report(clbj)
+assert(is.data.frame(clbj_rep) && sum(clbj_rep$flag == lf[[1]]$title) == 10L,
+       "the QC report carries the long-deployment rows")
+
+# Thin years leave the fit. MLBS 2017 (956 trap-nights) and 2020 (392) are under
+# half the site's median year (3,248): 5 comparable years remain. Before: 7
+# years and "an apparent decline (p = 0.037)"; after: too few years to test.
+mlbs_tc <- trend_call(annual_trend(real_site("MLBS")))
+assert(mlbs_tc$n == 5L && setequal(mlbs_tc$years_thin, c(2017L, 2020L)),
+       "MLBS: 2017 and 2020 are thin and the trend counts 5 years (was 7)")
+
+# Range map: Harpalus pensylvanicus. STER caught more (2,733 against 2,044) and
+# drew the bigger dot; per 100 trap-nights KONA is higher (8.28 against 7.66).
+hp <- species_site_table(dplyr::bind_rows(real_site("KONA"), real_site("STER")))
+hp <- hp[hp$scientificName == "Harpalus pensylvanicus", ]
+assert(hp$individualCount[hp$siteID == "STER"] > hp$individualCount[hp$siteID == "KONA"] &&
+         near(hp$cpn[hp$siteID == "KONA"], 8.2786553, 1e-6) && near(hp$cpn[hp$siteID == "STER"], 7.6631898, 1e-6),
+       "range map sizes Harpalus pensylvanicus by rate: KONA 8.28 over STER 7.66")
+
+# Ordination: HARV 2022 against 2023 (6 plots, not 10). Bray-Curtis 0.423 on raw
+# counts, 0.276 per 100 trap-nights.
+harv_mat <- community_matrix(real_site("HARV"))
+bc <- function(x, y) sum(abs(x - y)) / sum(x + y)
+assert(isTRUE(attr(harv_mat, "per_tn")) && near(bc(harv_mat["HARV|2022", ], harv_mat["HARV|2023", ]), 0.276153, 1e-6),
+       "HARV 2022 to 2023 Bray-Curtis is 0.276 per 100 trap-nights (0.423 on raw counts)")
+# The precomputed ordination leaves out the site-years with no rate.
+assert(!any(c("CLBJ|2020", "SERC|2020") %in% bray_ordination(dplyr::bind_rows(clbj, real_site("SERC")))$sample),
+       "the ordination leaves out site-years with no rate")
+
+# IndVal fidelity counts sampled plot-years with at least 5 collections, zero
+# catch included. Apenes iviei at GUAN: 6 of 11 plot-years with any catch (55%)
+# before; 5 of 76 plot-years with 5 or more collections (7%) after.
+gl <- indicator_species(dplyr::bind_rows(real_site("GUAN"), real_site("LAJA")))
+ai <- gl[gl$scientificName == "Apenes iviei", ]
+assert(nrow(ai) == 1L && ai$indicator_site == "GUAN" && ai$fidelity == round(100 * 5 / 76),
+       "Apenes iviei fidelity at GUAN is 7% (was 55%)")
+# BARR has no plot-year with 5 collections (about 3 a season), so a species whose
+# indicator site could be BARR is not named: Pterostichus tareumiut was 88.6.
+bt <- indicator_species(dplyr::bind_rows(real_site("BARR"), real_site("TOOL")))
+assert(!is.null(bt) && !("Pterostichus tareumiut" %in% bt$scientificName),
+       "a species whose indicator site could be BARR is left out")
+
+# The 2023 kept plots at RMNP caught 0.53 times the rate of all plots in 2017-22.
+rmnp_k <- kept_plot_ratio(real_site("RMNP"))
+assert(near(as.numeric(rmnp_k), 0.529747, 1e-6) && attr(rmnp_k, "n_kept") == 6L,
+       "RMNP kept-plot ratio is 0.53 over 6 plots")
+
+# The Atlas feed's rarefied richness uses the Diversity tab's formula.
+srer_sp <- species_only(beetle_effort_eligible_catches(real_site("SRER")))
+srer_cnt <- as.numeric(tapply(srer_sp$individualCount[srer_sp$year == 2019L],
+                              srer_sp$scientificName[srer_sp$year == 2019L], sum))
+rc <- rarefaction_curve(srer_cnt)
+assert(all(abs(vapply(rc$n, function(n) rarefied_richness(srer_cnt, n), numeric(1)) - rc$richness) < 1e-9) &&
+         is.na(rarefied_richness(c(10, 5), 50)),
+       "rarefied_richness matches rarefaction_curve and is NA below n individuals")
+
+# The committed Atlas feed (scripts/build_annual_signals.R) carries the effort
+# rules: CLBJ 2020 keeps its computable value, thin, with the reason.
+sig <- readRDS("data/annual_signals.rds")
+assert(identical(names(sig), c("site", "year", "signal", "value", "unit", "effort", "effort_unit", "thin", "note")),
+       "annual_signals.rds has the agreed columns")
+# Values are rounded to 6 decimals in the feed, so they match to 1e-6.
+ca <- sig[sig$site == "CLBJ" & sig$year == 2020L & sig$signal == "beetle_activity", ]
+assert(nrow(ca) == 1L && near(ca$value, 100 * 5 / 392, 1e-6) && ca$effort == 392 && isTRUE(ca$thin) &&
+         grepl("21 days", ca$note), "CLBJ 2020 activity: 1.28 over 392 trap-nights, thin, with its reason")
+srer_act <- sig[sig$site == "SRER" & sig$signal == "beetle_activity", ]
+srer_sy <- beetle_site_years(real_site("SRER"))
+assert(all(srer_act$year == srer_sy$year) && all(abs(srer_act$value - srer_sy$cpn) < 1e-6) &&
+         all(srer_act$effort == srer_sy$trapnights), "SRER activity in the feed equals the app's site-year rates")
+sr19 <- sig[sig$site == "SRER" & sig$year == 2019L & sig$signal == "beetle_richness_rare", ]
+assert(near(sr19$value, rarefied_richness(srer_cnt, 50), 1e-6), "SRER 2019 rarefied richness matches the app")
+# The Atlas used to divide by the trap-nights of catch-bearing plot-bouts only
+# (1,666 at SRER in 2021, 10.3 per 100). Every sampled plot-bout counts here:
+# 172 beetles over 3,346 trap-nights.
+sr21 <- sig[sig$site == "SRER" & sig$year == 2021L & sig$signal == "beetle_activity", ]
+assert(nrow(sr21) == 1L && near(sr21$value, 100 * 172 / 3346, 1e-6) && sr21$effort == 3346,
+       "SRER 2021 activity counts zero-catch plot-bouts: 5.14, not the catch-only 10.3")
+
+# Feed contract neon-annual-signals-v1, item by item.
+feed_types <- c(site = "character", year = "integer", signal = "character", value = "double",
+                unit = "character", effort = "double", effort_unit = "character",
+                thin = "logical", note = "character")
+assert(identical(class(sig), "data.frame") && identical(vapply(sig, typeof, ""), feed_types),
+       "feed contract 1: a plain data frame with exactly the nine columns, in order and type")
+assert(!anyNA(sig[c("site", "year", "signal", "unit", "effort_unit", "thin", "note")]),
+       "feed contract 2: no NA in site, year, signal, unit, effort_unit, thin or note")
+pc_sy <- readRDS("data/precomputed.rds")$site_years
+assert(!anyDuplicated(sig[c("site", "year", "signal")]) &&
+         all(table(paste(sig$site, sig$year)) == 2L) &&
+         setequal(paste(sig$site, sig$year), paste(pc_sy$siteID, pc_sy$year)),
+       "feed contract 3: one row per site, year and signal, and only sampled years")
+act <- sig[sig$signal == "beetle_activity", ]
+rr <- sig[sig$signal == "beetle_richness_rare", ]
+assert(identical(is.finite(act$value), act$effort > 0) && any(act$thin & is.finite(act$value)) &&
+         all(rr$value >= 1 & rr$value <= 50, na.rm = TRUE) &&
+         all(grepl("under the 50 needed to rarefy", rr$note[is.na(rr$value)])),
+       "feed contract 4: rates and indices, filled on thin rows wherever they can be computed")
+assert(all(tapply(sig$unit, sig$signal, function(u) length(unique(u))) == 1L),
+       "feed contract 5: one unit string per signal")
+assert(all(is.finite(sig$effort) & sig$effort >= 0), "feed contract 6: effort finite and not negative")
+fa <- attributes(sig)
+one_sentence <- function(x) is.character(x) && all(nzchar(x)) && all(grepl("[.]$", x)) &&
+  !any(grepl("[.] [A-Z]", x)) && !any(grepl("\u2014", x))
+rel_meta <- readRDS("data/release.rds")
+assert(setequal(names(fa), c("names", "class", "row.names", "contract", "product", "release",
+                             "data_through", "thin_rule", "signals")) &&
+         identical(fa$contract, "neon-annual-signals-v1") && identical(fa$product, "DP1.10022.001") &&
+         identical(fa$release, rel_meta$release) && identical(fa$data_through, rel_meta$data_through) &&
+         length(fa$thin_rule) == 1L && one_sentence(fa$thin_rule) &&
+         setequal(names(fa$signals), unique(sig$signal)) && one_sentence(unname(fa$signals)),
+       "feed contract 7: contract, product, release, data_through, thin_rule and signals, nothing dated")
+
+# Sampling notes: every label at most 40 characters, every text one sentence of
+# at most 30 words, no em dash, and the measured rows follow the bundle.
+source("R/sampling_notes.R")
+all_sy <- readRDS("data/precomputed.rds")$site_years
+all_si <- readRDS("data/precomputed.rds")$site_index
+notes <- build_sampling_notes(all_sy, all_si, release = "RELEASE-2026")
+words <- lengths(strsplit(trimws(notes$text), "[[:space:]]+"))
+assert(all(nchar(notes$label) <= 40L) && all(words <= 30L) &&
+         !any(grepl("\u2014", c(notes$label, notes$text))) &&
+         all(grepl("[.]$", notes$text)) && !any(grepl("[.] [A-Z]", notes$text)),
+       "sampling notes: labels <= 40 characters, one sentence of <= 30 words, no em dash")
+gaps <- notes[notes$kind == "gap" & startsWith(notes$source_label, "Measured"), ]
+assert(setequal(paste(gaps$site, format(gaps$start, "%Y")),
+                c(paste(c("CLBJ", "DSNY", "JERC", "ORNL", "OSBS", "SERC", "TALL"), "2020"), "YELL 2022")),
+       "the no-rate site-years are the audit's eight")
+kept_rows <- notes[notes$kind == "site", ]
+assert(setequal(kept_rows$site, c("BARR", "MOAB", "ORNL", "PUUM", "RMNP")),
+       "the 2023 kept-plot note appears at BARR, MOAB, ORNL, PUUM and RMNP")
+marks <- sampling_marks("YELL", 2018:2023, notes)
+assert(nrow(marks$lines) == 1L && marks$lines$label == "6 plots per site from 2023" &&
+         setequal(marks$bands$year, c(2020L, 2022L)) &&
+         marks$bands$label[marks$bands$year == 2022L] == "2022: flood, few visits",
+       "YELL marks: the 2023 line and the 2020 and 2022 bands")
+# The network-wide COVID band is drawn only where the site's 2020 was a gap:
+# RMNP sampled 2020 normally (6 bouts, 2,324 trap-nights), SRER did not sample it.
+assert(!(2020L %in% sampling_marks("RMNP", 2017:2023, notes, gap_years = integer(0))$bands$year) &&
+         2020L %in% sampling_marks("SRER", 2016:2023, notes, gap_years = 2020L)$bands$year,
+       "the COVID band follows the site's own 2020")
+eb <- effort_by_year(clbj_sy, "CLBJ")
+assert(eb$status[eb$year == 2020L] == "no rate" && is.na(eb$cpn_per_100_trapnights[eb$year == 2020L]) &&
+         effort_table_display(eb)$Status[eb$year == 2020L] == "no rate",
+       "the effort table marks CLBJ 2020 as having no rate")
+
 cat("OK: Ground Beetle effort, zero-catch, taxonomy, detection, QC, and legacy contracts passed.\n")
