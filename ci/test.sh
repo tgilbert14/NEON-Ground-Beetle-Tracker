@@ -17,6 +17,18 @@ Rscript --vanilla scripts/test_server_restore.R
 # bundles produce.
 Rscript --vanilla scripts/check_index_drift.R
 
+# The Atlas feed (contract neon-annual-signals-v1): rebuilt from the committed
+# bundles into a temporary file, it must be identical() to the committed one.
+feed_tmp=$(mktemp "${TMPDIR:-/tmp}/annual-signals.XXXXXX")
+trap 'rm -f "$feed_tmp"' EXIT
+GBT_ANNUAL_SIGNALS_OUT="$feed_tmp" Rscript --vanilla scripts/build_annual_signals.R
+# shellcheck disable=SC2016 # R code, not shell expansions
+if ! GBT_FEED_TMP="$feed_tmp" Rscript --vanilla -e 'quit(status = if (identical(readRDS(Sys.getenv("GBT_FEED_TMP")), readRDS("data/annual_signals.rds"))) 0L else 1L)'; then
+  echo "::error title=Atlas feed out of date::data/annual_signals.rds is not identical() to a rebuild from the committed bundles. Fix: run Rscript scripts/build_annual_signals.R and commit data/annual_signals.rds."
+  exit 1
+fi
+echo "annual signals: committed data/annual_signals.rds is identical() to a rebuild"
+
 # Every site bundle, index and the manifest's package provenance has the shape
 # the app expects.
 Rscript --vanilla scripts/verify_bundle.R
