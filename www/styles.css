@@ -1074,6 +1074,26 @@ svg.smt-pin-lines {
 .reveal-intro b { color: var(--forest); }
 .reveal-cta { font-size: 13px; color: var(--muted); margin-top: 10px; }
 
+/* effort captions: one muted line under an effort-sensitive chart, ending with
+   the "How this site was sampled" link (global.R effort_caption()). */
+.effort-caption { font-size: 12px; margin: 6px 2px 0; line-height: 1.45; }
+.how-sampled-link { font-style: normal; font-weight: 600; white-space: nowrap; }
+/* the "How this site was sampled" modal (server.R input$howSampled) */
+.how-sampled-table { max-height: 360px; }
+.how-sampled-table td:last-child { white-space: normal; min-width: 7.5em; }
+/* phones: the five columns fit the dialog without a sideways scroll */
+@media (max-width: 480px) {
+  .how-sampled-table .inspect-tbl { font-size: 12px; }
+  .how-sampled-table th, .how-sampled-table td { padding: 4px 5px; }
+  .how-sampled-table td:nth-child(4) { white-space: normal; }
+  .how-sampled-table td:last-child { min-width: 0; }
+}
+.how-sampled-flag td { color: var(--muted); }
+.how-sampled-head { font-size: 14px; font-weight: 700; margin: 16px 0 6px; }
+.how-sampled-notes { padding-left: 1.1em; margin: 0; font-size: 13px; line-height: 1.5; }
+.how-sampled-notes li { margin-bottom: 6px; }
+.how-sampled-src { color: var(--muted); font-size: 12px; }
+
 @media (prefers-reduced-motion: reduce) {
   .smt-pin.smt-pulse { animation: none !important; }
 }

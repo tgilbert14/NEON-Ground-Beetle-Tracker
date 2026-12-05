@@ -236,6 +236,11 @@ jobs:
           cp data/search_index.rds "$RUNNER_TEMP/search-index-first.rds"
           Rscript --vanilla scripts/build_search_index.R
           cmp --silent "$RUNNER_TEMP/search-index-first.rds" data/search_index.rds
+          # The Atlas feed (data/annual_signals.rds): built twice, same bytes.
+          Rscript --vanilla scripts/build_annual_signals.R
+          cp data/annual_signals.rds "$RUNNER_TEMP/annual-signals-first.rds"
+          Rscript --vanilla scripts/build_annual_signals.R
+          cmp --silent "$RUNNER_TEMP/annual-signals-first.rds" data/annual_signals.rds
 
       - name: Regenerate the deploy manifest
         run: Rscript --vanilla scripts/write_manifest.R

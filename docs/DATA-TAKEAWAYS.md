@@ -6,6 +6,35 @@ Recomputed on 2026-10-22 from the committed bundles (precompute fingerprint ab32
 
 PUUM joined the bundle in the 2026-10-26 refresh candidate, after this recompute, so the bundle now holds 47 sites; the figures below cover the 46 sites recomputed here.
 
+## December 2026: what the effort audit changed
+
+Recomputed on 2026-12-04 from the same 47 committed bundles (RELEASE-2026) after the effort
+audit fixes (`neon-polish-2026-12/effort-audit/ground-beetle.md`, items D2 to D7):
+
+- **Long deployments leave every rate.** 299 of 33,550 sampled plot-bouts (0.89%) had traps
+  open more than 21 days per trap, almost all in 2020 (COVID-19) and at YELL in 2022 (the
+  flood). Eight site-years now have no rate: CLBJ, DSNY, JERC, ORNL, OSBS, SERC and TALL in
+  2020, and YELL in 2022. The trap-night tile still counts every trap-night.
+- **Site rates move at 28 of 47 sites**, most by under 0.2 per 100 trap-nights. The largest:
+  **YELL 15.22 to 21.29**, **SERC 25.64 to 27.38**, **RMNP 33.27 to 34.79**, **CLBJ 3.02 to
+  3.44**. **STER stays the network high: 71.40 to 71.55.** SRER does not change (30.70).
+- **Six trend verdicts change** once long deployments and thin years (under half the site's
+  median trap-nights) leave the fit: ABBY (apparent decline), DEJU and HEAL (apparent rise)
+  become flat; DELA goes from a clear to an apparent decline; MLBS (apparent decline over 7
+  years) has 5 comparable years, too few to test; TEAK's direction-only reading turns from a
+  rise to a decline.
+- **Composition runs on catch per trap-night.** The ordination has 377 site-year points (384
+  before; years with no rate are out) and HARV 2022 to 2023 moves from a Bray-Curtis distance
+  of 0.42 to 0.28. The indicator table has 506 species (511 before): fidelity now counts only
+  plot-years with at least 5 bouts, so *Apenes iviei* at GUAN falls from 55% to 7%, and 5
+  species whose indicator site could be BARR (no plot-year with 5 bouts) are left out.
+- **The 2023 kept plots differ from the old set at five sites**: over 2017 to 2022 they caught
+  0.53 times the all-plot rate at RMNP, 0.66 at ORNL, 0.78 at BARR, 1.31 at MOAB and 1.42 at
+  PUUM. Each site's sampling notes say so.
+- **The Atlas feed now counts zero-catch plot-bouts.** `data/annual_signals.rds` gives SRER
+  2021 as 5.14 per 100 trap-nights (172 beetles over 3,346 trap-nights); the Atlas's old
+  formula used only the 1,666 trap-nights of plot-bouts that caught something and read 10.3.
+
 ## What the data actually shows
 
 All numbers below were recomputed from the 46 bundled `data/sites/<SITE>.rds` tables and

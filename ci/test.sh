@@ -17,6 +17,15 @@ Rscript --vanilla scripts/test_server_restore.R
 # bundles produce.
 Rscript --vanilla scripts/check_index_drift.R
 
+# The Atlas feed (contract neon-annual-signals-v1): rebuilt from the committed
+# bundles into a temporary file, it must match the committed one by content
+# (value and effort within 1e-6, everything else identical). On a mismatch the
+# check names scripts/build_annual_signals.R as the fix.
+feed_tmp=$(mktemp "${TMPDIR:-/tmp}/annual-signals.XXXXXX")
+trap 'rm -f "$feed_tmp"' EXIT
+GBT_ANNUAL_SIGNALS_OUT="$feed_tmp" Rscript --vanilla scripts/build_annual_signals.R
+Rscript --vanilla scripts/check_annual_signals.R "$feed_tmp" data/annual_signals.rds
+
 # Every site bundle, index and the manifest's package provenance has the shape
 # the app expects.
 Rscript --vanilla scripts/verify_bundle.R

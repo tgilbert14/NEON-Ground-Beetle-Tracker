@@ -15,7 +15,8 @@
 #            and the go-to-site jump have site metadata to hand.
 #
 # Activity-density is the app's honest within-site effort-normalised unit
-# (100 × individualCount / trap-nights summed over unique plot×bout), NOT an
+# (100 × individualCount / trap-nights summed over unique plot×bout, with plot ×
+# bouts left open more than 21 days per trap left out of both), NOT an
 # absolute density — labelled as such in the UI. It is the SAME `cpn` the rest
 # of the app uses (community_table / annual_trend).
 #
@@ -31,7 +32,9 @@ taxa_rows <- list()
 for (s in sites) {
   d <- load_site_bundle(s)
   if (is.null(d) || !nrow(d)) next
-  tn <- effort_trapnights(d)                       # site total trap-night effort
+  # Trap-nights behind the rate: every sampled plot x bout except long
+  # deployments (LONG_DEPLOYMENT_DAYS), whose catch also leaves the numerator.
+  tn <- rate_trapnights(d)
   catches <- beetle_catches(d)
   eligible <- beetle_effort_eligible_catches(d)
   if (is.null(catches) || !nrow(catches)) next

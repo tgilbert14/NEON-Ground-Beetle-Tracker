@@ -38,8 +38,19 @@ if (length(extra_sites)) {
 #   years       = distinct calendar years of explicit effort rows
 #   trapnights  = sum of trapnights over unique effort anchors
 #                 (siteID, plotID, collectDate)
+#   long        = an anchor whose trapnights / traps_sampled is above 21 days
+#                 (the traps stayed out far longer than a two-week bout)
+#   trapnights_rate = trapnights over anchors that are not long
 #   cpn         = 100 x (sum of individualCount over catch rows whose plot-bout
-#                 has a valid effort anchor) / trapnights
+#                 has a valid effort anchor that is not long) / trapnights_rate
+# and by year (oracle_years): the same rate, the long share of trap-nights, the
+# year with no rate (long share above 0.5) and the thin year (under half the
+# site's median rate trap-nights), plus species-level richness rarefied to 50
+# individuals with the hypergeometric form 1 - dhyper(0, Ni, N - Ni, 50).
+ORACLE_LONG_DAYS <- 21      # R/helpers.R LONG_DEPLOYMENT_DAYS, restated on purpose
+ORACLE_LONG_SHARE <- 0.5    # LONG_SHARE_UNAVAILABLE
+ORACLE_THIN_SHARE <- 0.5    # THIN_EFFORT_SHARE
+ORACLE_RAREFY_N <- 50
 oracle_binomial <- function(x) {
   x <- gsub("[(][^)]*[)]", " ", as.character(x))
   x <- trimws(gsub("[[:space:]]+", " ", x))
@@ -76,16 +87,75 @@ oracle_metrics <- function(b) {
   eff_key <- paste(eff$siteID, eff$plotID, as.character(eff$collectDate), sep = "|")
   eff <- eff[!duplicated(eff_key), , drop = FALSE]
   eff_key <- eff_key[!duplicated(eff_key)]
+  long <- is.finite(eff$traps_sampled) & eff$traps_sampled > 0 &
+    eff$trapnights / eff$traps_sampled > ORACLE_LONG_DAYS
   tn <- if (nrow(eff)) sum(eff$trapnights) else NA_real_
+  tn_rate <- if (nrow(eff)) sum(eff$trapnights[!long]) else NA_real_
   catch_key <- paste(catch$siteID, catch$plotID, as.character(catch$collectDate), sep = "|")
-  matched <- sum(catch$individualCount[catch_key %in% eff_key])
+  matched <- sum(catch$individualCount[catch_key %in% eff_key[!long]])
   c(individuals = sum(catch$individualCount),
     richness = length(sp_keys) + length(kept),
     years = length(unique(format(as.Date(eff_dates), "%Y"))),
     trapnights = tn,
-    cpn = if (is.finite(tn) && tn > 0) 100 * matched / tn else NA_real_)
+    trapnights_rate = tn_rate,
+    long_bouts = sum(long),
+    plot_bouts = nrow(eff),
+    cpn = if (is.finite(tn_rate) && tn_rate > 0) 100 * matched / tn_rate else NA_real_)
+}
+
+# Per-year effort, rate and rarefied richness for one site bundle (see above).
+oracle_years <- function(b) {
+  eff <- b[b$record_type == "effort" & is.finite(b$trapnights) & b$trapnights > 0 &
+             !is.na(b$plotID) & !is.na(b$collectDate), , drop = FALSE]
+  if (!nrow(eff)) return(NULL)
+  key <- paste(eff$siteID, eff$plotID, as.character(eff$collectDate), sep = "|")
+  eff <- eff[!duplicated(key), , drop = FALSE]; key <- key[!duplicated(key)]
+  eff$year <- as.integer(format(as.Date(eff$collectDate), "%Y"))
+  eff$long <- is.finite(eff$traps_sampled) & eff$traps_sampled > 0 &
+    eff$trapnights / eff$traps_sampled > ORACLE_LONG_DAYS
+  catch <- b[b$record_type == "catch" & !is.na(b$scientificName) &
+               is.finite(b$individualCount) & b$individualCount > 0, , drop = FALSE]
+  ck <- paste(catch$siteID, catch$plotID, as.character(catch$collectDate), sep = "|")
+  catch <- catch[ck %in% key[!eff$long], , drop = FALSE]
+  catch$year <- as.integer(format(as.Date(catch$collectDate), "%Y"))
+  # species keys as in oracle_metrics: binomials, plus group names with no
+  # member species anywhere in the site's catch
+  all_catch <- b[b$record_type == "catch" & !is.na(b$scientificName), , drop = FALSE]
+  all_rank <- as.character(all_catch$taxonRank)
+  site_sp <- unique(stats::na.omit(oracle_binomial(all_catch$scientificName[all_rank %in% c("species", "subspecies")])))
+  rank <- as.character(catch$taxonRank)
+  catch$key <- NA_character_
+  is_sp <- rank %in% c("species", "subspecies")
+  catch$key[is_sp] <- oracle_binomial(catch$scientificName[is_sp])
+  is_grp <- rank %in% "speciesGroup"
+  if (any(is_grp)) {
+    g <- trimws(catch$scientificName[is_grp])
+    keep_g <- vapply(g, function(x) !any(oracle_group_members(x) %in% site_sp), logical(1))
+    catch$key[which(is_grp)[keep_g]] <- g[keep_g]
+  }
+  rare <- function(counts, n = ORACLE_RAREFY_N) {
+    counts <- counts[counts > 0]; N <- sum(counts)
+    if (!length(counts) || N < n) return(NA_real_)
+    sum(1 - stats::dhyper(0, counts, N - counts, n))
+  }
+  yrs <- sort(unique(eff$year))
+  out <- do.call(rbind, lapply(yrs, function(y) {
+    e <- eff[eff$year == y, , drop = FALSE]
+    cy <- catch[catch$year == y, , drop = FALSE]
+    tn_all <- sum(e$trapnights); tn <- sum(e$trapnights[!e$long])
+    ind <- sum(cy$individualCount)
+    sp_counts <- tapply(cy$individualCount[!is.na(cy$key)], cy$key[!is.na(cy$key)], sum)
+    data.frame(year = y, trapnights_all = tn_all, trapnights = tn, long_bouts = sum(e$long),
+               long_share = sum(e$trapnights[e$long]) / tn_all, individuals = ind,
+               cpn = if (tn > 0) 100 * ind / tn else NA_real_,
+               rare50 = rare(as.numeric(sp_counts)))
+  }))
+  out$unavailable <- out$long_share > ORACLE_LONG_SHARE
+  out$thin <- out$unavailable | out$trapnights < ORACLE_THIN_SHARE * stats::median(out$trapnights)
+  out
 }
 oracle <- list()
+oracle_y <- list()
 
 bundle_rows <- integer(0)
 anchor_rows <- integer(0)
@@ -134,12 +204,39 @@ for (file in site_files) {
     if (any(unmatched)) note(sprintf("%s has %d catch rows without a valid opportunity anchor", code, sum(unmatched)))
   }
   oracle[[code]] <- oracle_metrics(object)
+  oracle_y[[code]] <- oracle_years(object)
   bundle_rows[code] <- nrow(object)
   anchor_rows[code] <- nrow(anchors)
   catch_rows[code] <- nrow(catches)
 }
 cat(sprintf("bundles: %d files, %d rows, %d opportunity anchors, %d catch rows\n",
             length(site_files), sum(bundle_rows), sum(anchor_rows), sum(catch_rows)))
+
+# ---- ceilings on what the long-deployment rule leaves out --------------------
+# Measured on RELEASE-2026: 299 of 33,550 plot-bouts (0.9%) were left open more
+# than 21 days, and 8 site-years have no rate. A rise past these ceilings means
+# the rule is catching normal bouts or NEON changed how it records trap days:
+# stop and read the data before publishing. Provisional bounds, for the rung
+# specialist (cara) to confirm.
+LONG_BOUT_CEILING <- 0.02      # share of all plot-bouts
+UNAVAILABLE_CEILING <- 0.05    # share of all site-years
+if (length(oracle)) {
+  n_long <- sum(vapply(oracle, function(o) unname(o[["long_bouts"]]), numeric(1)))
+  n_pb <- sum(vapply(oracle, function(o) unname(o[["plot_bouts"]]), numeric(1)))
+  oy <- do.call(rbind, lapply(names(oracle_y), function(code)
+    if (is.null(oracle_y[[code]])) NULL else cbind(siteID = code, oracle_y[[code]])))
+  n_sy <- if (is.null(oy)) 0L else nrow(oy)
+  n_unav <- if (is.null(oy)) 0L else sum(oy$unavailable)
+  if (n_pb > 0 && n_long / n_pb > LONG_BOUT_CEILING)
+    note(sprintf("long deployments are %.1f%% of plot-bouts (%d of %d), above the %.0f%% ceiling",
+                 100 * n_long / n_pb, n_long, n_pb, 100 * LONG_BOUT_CEILING))
+  if (n_sy > 0 && n_unav / n_sy > UNAVAILABLE_CEILING)
+    note(sprintf("%d of %d site-years have no rate (%.1f%%), above the %.0f%% ceiling",
+                 n_unav, n_sy, 100 * n_unav / n_sy, 100 * UNAVAILABLE_CEILING))
+  cat(sprintf("long deployments: %d of %d plot-bouts (%.2f%%); site-years with no rate: %d of %d (%s)\n",
+              n_long, n_pb, 100 * n_long / max(1, n_pb), n_unav, n_sy,
+              if (n_unav) paste(sort(paste(oy$siteID[oy$unavailable], oy$year[oy$unavailable])), collapse = ", ") else "none"))
+}
 
 precomputed <- tryCatch(readRDS("data/precomputed.rds"), error = function(e) e)
 if (inherits(precomputed, "error") || !is.list(precomputed)) {
@@ -171,9 +268,15 @@ if (inherits(precomputed, "error") || !is.list(precomputed)) {
           note(sprintf("oracle: %s %s mismatch: site_index=%s, recomputed=%s",
                        code, metric, format(have), format(unname(want[[metric]]))))
       }
-      if (!all(c("trapnights", "cpn") %in% names(row))) {
-        note(sprintf("oracle: %s site_index lacks trapnights/cpn columns (rebuild data/precomputed.rds)", code))
+      if (!all(c("trapnights", "trapnights_rate", "cpn") %in% names(row))) {
+        note(sprintf("oracle: %s site_index lacks trapnights/trapnights_rate/cpn columns (rebuild data/precomputed.rds)", code))
       } else {
+        have_tr <- suppressWarnings(as.numeric(row$trapnights_rate))
+        want_tr <- unname(want[["trapnights_rate"]])
+        if (length(have_tr) != 1L || !identical(is.na(have_tr), is.na(want_tr)) ||
+            (!is.na(want_tr) && have_tr != want_tr))
+          note(sprintf("oracle: %s trapnights_rate mismatch: site_index=%s, recomputed=%s",
+                       code, format(have_tr), format(want_tr)))
         have_tn <- suppressWarnings(as.numeric(row$trapnights))
         want_tn <- unname(want[["trapnights"]])
         if (length(have_tn) != 1L || !identical(is.na(have_tn), is.na(want_tn)) ||
@@ -191,6 +294,76 @@ if (inherits(precomputed, "error") || !is.list(precomputed)) {
     }
     cat(sprintf("oracle: recomputed individuals, richness, years, trap-nights and cpn for %d site(s)\n", checked))
   }
+  # effort by site-year: the table behind the trend's thin and no-rate years
+  sy_tab <- precomputed$site_years
+  if (is.null(sy_tab) || !is.data.frame(sy_tab) || !nrow(sy_tab)) {
+    note("precomputed index site_years is absent or empty (rebuild data/precomputed.rds)")
+  } else {
+    sy_bad <- 0L
+    for (code in names(oracle_y)) {
+      want <- oracle_y[[code]]; if (is.null(want)) next
+      have <- sy_tab[as.character(sy_tab$siteID) == code, , drop = FALSE]
+      have <- have[order(have$year), , drop = FALSE]
+      ok <- nrow(have) == nrow(want) && all(have$year == want$year) &&
+        isTRUE(all.equal(as.numeric(have$trapnights_all), want$trapnights_all)) &&
+        isTRUE(all.equal(as.numeric(have$trapnights), want$trapnights)) &&
+        all(as.integer(have$long_bouts) == want$long_bouts) &&
+        isTRUE(all.equal(as.numeric(have$individuals), want$individuals)) &&
+        identical(as.logical(have$unavailable), want$unavailable) &&
+        identical(as.logical(have$thin), want$thin)
+      if (!isTRUE(ok)) {
+        sy_bad <- sy_bad + 1L
+        note(sprintf("oracle: %s site_years (effort, long deployments, thin or no-rate years) differ from a recount", code))
+      }
+    }
+    cat(sprintf("oracle: site-year effort and thin flags recounted for %d site(s), %d mismatched\n",
+                length(oracle_y), sy_bad))
+  }
+}
+
+# ---- the Atlas feed: data/annual_signals.rds ------------------------------------
+signals <- tryCatch(readRDS("data/annual_signals.rds"), error = function(e) e)
+sig_cols <- c("site", "year", "signal", "value", "unit", "effort", "effort_unit", "thin", "note")
+if (inherits(signals, "error") || !is.data.frame(signals) || !nrow(signals)) {
+  note("data/annual_signals.rds is missing, unreadable or empty (run scripts/build_annual_signals.R)")
+} else if (!identical(names(signals), sig_cols)) {
+  note(sprintf("data/annual_signals.rds columns are [%s], expected [%s]",
+               paste(names(signals), collapse = ","), paste(sig_cols, collapse = ",")))
+} else {
+  if (!identical(attr(signals, "contract"), "neon-annual-signals-v1"))
+    note("data/annual_signals.rds does not carry contract = neon-annual-signals-v1")
+  if (anyNA(signals[c("site", "year", "signal", "unit", "effort_unit", "thin", "note")]))
+    note("data/annual_signals.rds has NA outside the value column")
+  if (!setequal(unique(signals$signal), c("beetle_activity", "beetle_richness_rare")))
+    note("data/annual_signals.rds signals are not exactly beetle_activity and beetle_richness_rare")
+  if (!all(signals$effort_unit == "trap-nights")) note("data/annual_signals.rds effort_unit is not trap-nights")
+  if (any(signals$value < 0, na.rm = TRUE)) note("data/annual_signals.rds has a negative value")
+  rr <- signals[signals$signal == "beetle_richness_rare", , drop = FALSE]
+  if (any(rr$value > ORACLE_RAREFY_N, na.rm = TRUE)) note("data/annual_signals.rds rarefied richness exceeds 50")
+  if (!identical(sort(unique(as.character(signals$site))), sort(names(oracle_y))))
+    note("data/annual_signals.rds does not cover exactly the bundled sites")
+  sig_bad <- 0L; sig_n <- 0L
+  for (code in names(oracle_y)) {
+    want <- oracle_y[[code]]; if (is.null(want)) next
+    for (sg in c("beetle_activity", "beetle_richness_rare")) {
+      have <- signals[signals$site == code & signals$signal == sg, , drop = FALSE]
+      have <- have[order(have$year), , drop = FALSE]
+      wv <- if (sg == "beetle_activity") want$cpn else want$rare50
+      ok <- nrow(have) == nrow(want) && all(have$year == want$year) &&
+        identical(is.na(have$value), is.na(wv)) &&
+        all(abs(have$value - wv) <= 1e-6, na.rm = TRUE) &&
+        isTRUE(all.equal(as.numeric(have$effort), want$trapnights)) &&
+        identical(as.logical(have$thin), want$thin | is.na(wv)) &&   # an NA value is thin
+        all(nzchar(have$note[have$thin]))
+      sig_n <- sig_n + 1L
+      if (!isTRUE(ok)) {
+        sig_bad <- sig_bad + 1L
+        note(sprintf("oracle: %s %s in data/annual_signals.rds differs from a recount", code, sg))
+      }
+    }
+  }
+  cat(sprintf("oracle: annual signals recounted for %d site x signal series, %d mismatched; %d rows, %d thin site-years\n",
+              sig_n, sig_bad, nrow(signals), sum(signals$thin & signals$signal == "beetle_activity")))
 }
 
 # ---- release identity ---------------------------------------------------------

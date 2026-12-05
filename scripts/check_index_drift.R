@@ -19,6 +19,7 @@ run <- function(script) {
 old <- setwd(work)
 run("scripts/precompute.R")
 run("scripts/build_search_index.R")
+run("scripts/build_annual_signals.R")
 setwd(old)
 
 canon <- function(x) {
@@ -30,9 +31,19 @@ canon <- function(x) {
   x
 }
 bad <- 0L
-for (f in c("data/precomputed.rds", "data/search_index.rds")) {
+for (f in c("data/precomputed.rds", "data/search_index.rds", "data/annual_signals.rds")) {
+  if (!file.exists(file.path(src, f))) {
+    bad <- bad + 1L
+    cat(sprintf("::error title=Index missing::%s is not committed; run the script that builds it\n", f))
+    next
+  }
   committed <- readRDS(file.path(src, f))
   rebuilt <- readRDS(file.path(work, f))
+  # A file that is one table (annual_signals.rds) is compared as one part.
+  if (is.data.frame(committed)) {
+    committed <- list(table = committed)
+    rebuilt <- list(table = if (is.data.frame(rebuilt)) rebuilt else NULL)
+  }
   parts <- union(names(committed), names(rebuilt))
   problems <- character()
   for (p in parts) {

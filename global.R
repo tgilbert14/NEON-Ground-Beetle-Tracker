@@ -202,32 +202,46 @@ precompute_fingerprint <- function() {
   paste(sprintf("%s:%s", basename(rds), sums), collapse = "|")
 }
 
+# Bump when the index gains or changes a table, so an older cache rebuilds.
+# 2: site_years (effort by site-year) and site_index kept_ratio / trapnights_rate.
+PRECOMP_SCHEMA <- 2L
+
 build_national_index <- function() {
   sites <- available_sites()
   empty <- list(sites = character(0), site_index = NULL, ordination = NULL,
-                indicators = NULL, species_sites = NULL, fingerprint = precompute_fingerprint())
+                indicators = NULL, species_sites = NULL, site_years = NULL,
+                schema = PRECOMP_SCHEMA, fingerprint = precompute_fingerprint())
   if (!length(sites)) return(empty)
   # one pass over the bundles: per-site headline row + a bound all-sites table
-  rows <- list(); all <- list()
+  rows <- list(); all <- list(); years <- list()
   for (s in sites) {
     d <- load_site_bundle(s); if (is.null(d) || !nrow(d)) next
     meta <- neon_sites[neon_sites$site == s, , drop = FALSE]
     rows[[s]] <- site_index_row(d, s, meta)
+    # effort by site-year: the "How this site was sampled" table, the thin and
+    # unavailable flags, and the measured sampling notes (R/sampling_notes.R)
+    sy <- beetle_site_years(d)
+    if (!is.null(sy) && nrow(sy)) { sy$siteID <- s; years[[s]] <- sy }
     d$siteID <- s; all[[s]] <- d
   }
   all_data <- if (!length(all)) NULL else dplyr::bind_rows(all)
+  site_years <- if (!length(years)) NULL else
+    dplyr::relocate(dplyr::bind_rows(years), "siteID")
   list(
     sites         = sites,
     site_index    = if (!length(rows)) NULL else dplyr::bind_rows(rows),
     ordination    = if (!is.null(all_data)) bray_ordination(all_data) else NULL,
     indicators    = if (!is.null(all_data)) indicator_species(all_data) else NULL,
     species_sites = if (!is.null(all_data)) species_site_table(all_data) else NULL,
+    site_years    = site_years,
+    schema        = PRECOMP_SCHEMA,
     fingerprint   = precompute_fingerprint())
 }
 
 # Is a cached index still valid for the current bundle?
 cache_is_fresh <- function(idx) {
   if (is.null(idx) || is.null(idx$sites)) return(FALSE)
+  if (!identical(idx$schema, PRECOMP_SCHEMA)) return(FALSE)
   if (!setequal(idx$sites, available_sites())) return(FALSE)
   fp <- idx$fingerprint
   # legacy cache (built before fingerprints existed): a matching site set is the
@@ -250,6 +264,16 @@ SITE_INDEX    <- NATIONAL_INDEX$site_index
 ORDINATION    <- NATIONAL_INDEX$ordination
 INDICATORS    <- NATIONAL_INDEX$indicators
 SPECIES_SITES <- NATIONAL_INDEX$species_sites
+SITE_YEARS    <- NATIONAL_INDEX$site_years
+
+# The full-record effort table for one site (beetle_site_years()), so the trend,
+# the PDF and the "How this site was sampled" view share one set of flags
+# whatever date window is loaded. NULL for a site the index does not hold.
+site_years_for <- function(site) {
+  if (is.null(SITE_YEARS) || is.null(site) || !nzchar(site)) return(NULL)
+  sy <- SITE_YEARS[SITE_YEARS$siteID == site, , drop = FALSE]
+  if (!nrow(sy)) NULL else sy
+}
 
 # national site-picker table for the splash map (dot size = species richness,
 # colour = total individuals). Drops coord-less sites so the map can't blank.
@@ -284,7 +308,7 @@ BUNDLE_RELEASE <- tryCatch(readRDS(file.path("data", "release.rds")), error = fu
 # fixed list come every data/env/*.rds bundle, sorted by name in C order (the
 # Small Mammal sync step can change them).
 DDL_DIGEST_FILES <- c("global.R", "ui.R", "server.R", "R/helpers.R", "R/map_picker.R",
-                      "R/report_pdf.R", "R/seasonal_env.R", "R/site_metadata.R",
+                      "R/report_pdf.R", "R/sampling_notes.R", "R/seasonal_env.R", "R/site_metadata.R",
                       "www/styles.css", "www/pincards.js", "data/precomputed.rds",
                       "data/search_index.rds", "data/release.rds",
                       file.path("data/env", sort(list.files("data/env", pattern = "[.]rds$"),
@@ -390,6 +414,18 @@ labelled_modal <- function(..., title = NULL, label_id = "gbt-modal-title") {
   m <- shiny::modalDialog(..., title = if (!is.null(title)) tags$span(id = label_id, title))
   htmltools::tagAppendAttributes(m, `aria-labelledby` = label_id)
 }
+
+# "How this site was sampled": the link every effort-sensitive chart ends its
+# caption with. It opens the loaded site's effort table and dated notes
+# (server.R, observeEvent(input$howSampled)). A real link, so Enter works.
+how_sampled_link <- function(...)
+  tags$a(href = "#", class = "how-sampled-link",
+         onclick = "Shiny.setInputValue('howSampled', Date.now(), {priority: 'event'}); return false;",
+         "How this site was sampled", ...)
+
+# One muted line under a chart: the unit and what is left out, then the link.
+effort_caption <- function(text)
+  tags$p(class = "qa-cite effort-caption", text, " ", how_sampled_link())
 
 # ---- release identity for display ------------------------------------------
 # Every value comes from BUNDLE_RELEASE (data/release.rds); each helper returns a
@@ -519,6 +555,9 @@ suite_sibling_grid <- function() {
       else tags$a(class = "suite-card", href = s$url, target = "_blank", rel = "noopener", body)
     }))
 }
+
+# Dated sampling notes (needs the national index and the release identity above).
+source("R/sampling_notes.R", local = FALSE)
 
 # Server-side PDF site report (sourced last — needs DDL + helpers + ENV_LAYERS).
 source("R/report_pdf.R", local = FALSE)

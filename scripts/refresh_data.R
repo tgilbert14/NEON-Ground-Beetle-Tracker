@@ -145,6 +145,10 @@ if (build_only) {
 cat("\nRebuilding cross-site precompute cache…\n")
 tryCatch(source("scripts/precompute.R"),
          error = function(e) cat("  precompute FAILED:", conditionMessage(e), "\n"))
+# The yearly signals the Cross-Product Response Atlas reads (data/annual_signals.rds).
+cat("Rebuilding the Atlas annual signals…\n")
+tryCatch(source("scripts/build_annual_signals.R"),
+         error = function(e) cat("  annual signals FAILED:", conditionMessage(e), "\n"))
 
 if (requireNamespace("rsconnect", quietly = TRUE)) {
   cat("Regenerating manifest.json via scripts/write_manifest.R (lean appFiles + hard gate)…\n")
