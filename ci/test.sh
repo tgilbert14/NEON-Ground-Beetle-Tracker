@@ -11,6 +11,8 @@ node scripts/check_shell_contracts.mjs
 
 # The numbers: helper maths, and the server's deep-link restore.
 Rscript --vanilla scripts/test_helpers.R
+# The shared climate method: settings, seasons, the stated driver table.
+Rscript --vanilla scripts/test_climate.R
 Rscript --vanilla scripts/test_server_restore.R
 
 # The committed precompute and search indexes must be what the committed site

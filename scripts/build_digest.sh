@@ -16,7 +16,7 @@ FILES=(
   "R/map_picker.R"
   "R/report_pdf.R"
   "R/sampling_notes.R"
-  "R/seasonal_env.R"
+  "R/climate.R"
   "R/site_metadata.R"
   "www/styles.css"
   "www/pincards.js"
