@@ -1110,3 +1110,7 @@ svg.smt-pin-lines {
 @media (prefers-reduced-motion: reduce) {
   .smt-pin.smt-pulse { animation: none !important; }
 }
+
+/* A site code in a dialog title takes the title's own colour: the muted grey
+   it carries in body text is hard to read on the coloured header. */
+.modal-header .si-code { color: inherit; opacity: .8; }
