@@ -16,6 +16,11 @@ concurrency:
 env:
   RSPM: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
   RENV_CONFIG_REPOS_OVERRIDE: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
+  # setup-r lists RSPM and CRAN as two repos and pak takes the newest version
+  # across both, so a live CRAN mirror lets a cold cache pull newer packages
+  # (shiny 1.15.0, ggplot2 4.0.5 and a new watcher dependency on 2026-12-05) into
+  # the manifest. Point CRAN at the same dated snapshot.
+  CRAN: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
   OPENBLAS_CORETYPE: Haswell
   OPENBLAS_NUM_THREADS: "1"
   OMP_NUM_THREADS: "1"

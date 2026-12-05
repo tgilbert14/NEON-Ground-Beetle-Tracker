@@ -32,6 +32,9 @@ concurrency:
 env:
   RSPM: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
   RENV_CONFIG_REPOS_OVERRIDE: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
+  # Same dated snapshot for CRAN as in ci.yml: otherwise pak resolves the newest
+  # version across RSPM and a live CRAN mirror and the candidate manifest drifts.
+  CRAN: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
   OPENBLAS_CORETYPE: Haswell
   OPENBLAS_NUM_THREADS: "1"
   OMP_NUM_THREADS: "1"
