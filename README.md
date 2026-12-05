@@ -210,3 +210,9 @@ Ten NEON explorers from Desert Data Labs, each built on a different NEON dataset
 
 Built by Desert Data Labs, Tucson, AZ (desertdatalabs@gmail.com). An independent educational tool, not
 affiliated with or endorsed by NEON, Battelle or the NSF.
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE): use it, change it and share it, and keep the copyright and license notice with any copy. Copyright (c) 2026 Desert Data Labs LLC.
+
+The NEON data shown here is not covered by that license. It belongs to the National Ecological Observatory Network and is used under [NEON's data policy](https://www.neonscience.org/data-samples/data-policies-citation), which asks that you cite the data product and release you use.
