@@ -468,6 +468,42 @@ function(input, output, session) {
   # "How it works" (top bar) -> the same welcome dialog the first visit shows.
   observeEvent(input$help, showModal(welcome_modal()))
 
+  # "How this site was sampled" (the link at the end of every effort caption):
+  # the loaded site's effort by year, measured from the bundle, and its dated
+  # notes from R/sampling_notes.R, each with its source. The full record, not
+  # the date window, so the table matches the trend chart's grey years.
+  observeEvent(input$howSampled, {
+    site <- rv$siteCode %||% input$site %||% ""
+    sy <- site_years_for(site)
+    if (is.null(sy) && !is.null(rv$data)) sy <- tryCatch(beetle_site_years(rv$data), error = function(e) NULL)
+    eb <- effort_by_year(sy, site)
+    tab <- effort_table_display(eb)
+    notes <- sampling_notes_for(site, years = if (!is.null(eb)) eb$year[eb$status != "not sampled"] else NULL)
+    nm <- neon_sites$name[neon_sites$site == site][1]
+    table_ui <- if (is.null(tab) || !nrow(tab)) p(class = "reveal-intro", "No effort records for this site.") else
+      tagList(
+        div(class = "qc-cap-scroll how-sampled-table", tags$table(class = "inspect-tbl",
+          tags$thead(tags$tr(lapply(sub("Plots x traps", "Plots × traps", names(tab)), tags$th))),
+          tags$tbody(lapply(seq_len(nrow(tab)), function(i)
+            tags$tr(class = if (eb$status[i] != "ok") "how-sampled-flag",
+              lapply(names(tab), function(cc) tags$td(tab[[cc]][i]))))))),
+        p(class = "qa-cite effort-caption", sub("Plots x traps", "Plots × traps", EFFORT_TABLE_LEGEND)))
+    notes_ui <- if (is.null(notes) || !nrow(notes)) NULL else tagList(
+      h5(class = "how-sampled-head", "Dated notes"),
+      tags$ul(class = "how-sampled-notes", lapply(seq_len(nrow(notes)), function(i) tags$li(
+        tags$b(note_when(notes$start[i], notes$end[i]), .noWS = "after"), ". ", notes$text[i], " ",
+        tags$span(class = "how-sampled-src",
+          if (nzchar(notes$source_url[i] %||% ""))
+            tags$a(href = notes$source_url[i], target = "_blank", rel = "noopener", notes$source_label[i])
+          else notes$source_label[i])))))
+    showModal(labelled_modal(label_id = "gbt-sampled-title",
+      title = sprintf("How %s was sampled", if (!is.na(nm)) paste0(site, " (", nm, ")") else site),
+      easyClose = TRUE, size = "l", footer = modalButton("Close"),
+      div(class = "how-sampled",
+        p(class = "reveal-intro", "Trapping effort in each year, measured from the bundle, then the dated changes that affect this site's numbers."),
+        table_ui, notes_ui)))
+  })
+
   # ---- Overview: community bar -------------------------------------------
   # ---- server-side PDF site report ----------------------------------------
   output$reportPdf <- downloadHandler(
@@ -476,7 +512,8 @@ function(input, output, session) {
     content = function(file) {
       d <- rv$data; req(d)
       is_demo <- identical(attr(d, "source") %||% "neon", "demo")
-      render_beetle_report(file, d, rv$label %||% (rv$siteCode %||% "Site"), is_demo, rv$env)
+      render_beetle_report(file, d, rv$label %||% (rv$siteCode %||% "Site"), is_demo, rv$env,
+                           site = rv$siteCode)
     }
   )
 
@@ -490,6 +527,8 @@ function(input, output, session) {
   .zip_available <- function() nzchar(Sys.which(Sys.getenv("R_ZIPCMD", "zip")))
   .build_export_df <- function(d) {
     tn <- suppressWarnings(as.numeric(d$trapnights))
+    dpt <- days_per_trap(tn, d$traps_sampled)
+    long <- long_deployment(tn, d$traps_sampled)
     out <- data.frame(
       siteID                 = d$siteID %||% (rv$siteCode %||% NA_character_),
       plotID                 = d$plotID,
@@ -501,6 +540,8 @@ function(input, output, session) {
       effort_status          = d$effort_status,
       traps_sampled          = d$traps_sampled,
       effort_records         = d$effort_records,
+      days_per_trap          = round(dpt, 2),
+      long_deployment        = long,
       taxonID                = d$taxonID,
       scientificName         = d$scientificName,
       scientificName_verbatim = d$scientificName_verbatim %||% d$scientificName,
@@ -508,11 +549,27 @@ function(input, output, session) {
       species_level          = d$species_level,
       individualCount        = d$individualCount,
       trapnights             = tn,
-      cpn_per_100_trapnights = ifelse(d$record_type == "catch" & !is.na(tn) & tn > 0,
+      # A long deployment's catch is not comparable with a two-week bout, so it
+      # gets no rate here, as in every chart (LONG_DEPLOYMENT_DAYS).
+      cpn_per_100_trapnights = ifelse(d$record_type == "catch" & !is.na(tn) & tn > 0 & !long,
                                       round(100 * d$individualCount / tn, 3), NA_real_),
       source                 = attr(d, "source") %||% "neon",
       stringsAsFactors = FALSE)
     out[order(out$collectDate, -out$individualCount), , drop = FALSE]
+  }
+  # The rate column every smaller CSV (QC flags, reveals) carries next to its
+  # count and effort: catch per 100 trap-nights of the row's plot x bout, empty
+  # on a long deployment, plus the days per trap that decide it.
+  .with_rate <- function(st) {
+    if (is.null(st) || !nrow(st) || !all(c("individualCount", "trapnights") %in% names(st))) return(st)
+    tn <- suppressWarnings(as.numeric(st$trapnights))
+    ts <- if ("traps_sampled" %in% names(st)) st$traps_sampled else rep(NA_real_, nrow(st))
+    if (!"days_per_trap" %in% names(st)) st$days_per_trap <- round(days_per_trap(tn, ts), 2)
+    long <- long_deployment(tn, ts) |
+      (is.na(ts) & is.finite(st$days_per_trap) & st$days_per_trap > LONG_DEPLOYMENT_DAYS)
+    st$cpn_per_100_trapnights <- ifelse(is.finite(tn) & tn > 0 & !long,
+                                        round(100 * as.numeric(st$individualCount) / tn, 3), NA_real_)
+    st
   }
   output$reportCsv <- downloadHandler(
     filename = function() sprintf("NEON-beetles-%s-%s.%s",
@@ -546,6 +603,21 @@ function(input, output, session) {
         utils::write.csv(env_df, env_csv, row.names = FALSE, na = "")
         utils::write.csv(beetle_env_codebook(env_df), env_cb_csv, row.names = FALSE, na = "")
       }
+      # How the site was sampled: effort and rate by year (the table behind the
+      # trend's grey years) and the dated notes, both from R/sampling_notes.R.
+      sy <- site_years_for(site)
+      if (is.null(sy)) sy <- tryCatch(beetle_site_years(d), error = function(e) NULL)
+      eby <- effort_by_year(sy, site)
+      sn <- sampling_notes_for(site, years = if (!is.null(eby)) eby$year[eby$status != "not sampled"] else NULL)
+      f_eby <- file.path(tmp, "effort_by_year.csv")
+      f_sn  <- file.path(tmp, "sampling_notes.csv")
+      utils::write.csv(if (is.null(eby)) data.frame(note = "No effort records for this site.") else eby,
+                       f_eby, row.names = FALSE, na = "")
+      sn_out <- if (is.null(sn) || !nrow(sn)) data.frame(note = "No dated notes for this site.") else
+        data.frame(site = sn$site, start = as.character(sn$start), end = as.character(sn$end),
+                   kind = sn$kind, label = sn$label, text = sn$text,
+                   source_label = sn$source_label, source_url = sn$source_url, stringsAsFactors = FALSE)
+      utils::write.csv(sn_out, f_sn, row.names = FALSE, na = "")
       win <- tryCatch(as.character(as.Date(c(input$dateRange[1], input$dateRange[2]))),
                       error = function(e) c(NA, NA))
       writeLines(c(
@@ -569,6 +641,12 @@ function(input, output, session) {
         sprintf("%s-codebook.csv column dictionary (name, type, units, definition)", base),
         if (!is.null(env_csv)) sprintf("%s-environment.csv          co-located monthly env (precip / temp / green-up), one row per month", base) else NULL,
         if (!is.null(env_csv)) sprintf("%s-environment-codebook.csv  column dictionary for the environment table", base) else NULL,
+        "effort_by_year.csv   effort and rate by year for the whole record: plots_per_bout and",
+        "                     traps_per_plot (medians), bouts, plot_bouts, long_deployments,",
+        "                     trapnights_all, trapnights_used, individuals_used,",
+        "                     cpn_per_100_trapnights, status (ok, thin, no rate, not sampled), reason",
+        "sampling_notes.csv   dated notes for this site (design changes, gaps, measured effects),",
+        "                     one sentence each with its source",
         "",
         "Method notes",
         "------------",
@@ -576,9 +654,15 @@ function(input, output, session) {
         "  including sampled plot x bouts with zero Carabidae; they are never taxon observations.",
         "- Effort-normalised catch uses all valid attempted trap-nights, without conditioning",
         "  on positive catch. Per-trap-night effort absorbs the 2018 change from 4 to 3 traps",
-        "  per plot. In 2023 NEON cut sampling from 10 plots to 6, and the plots it kept can",
-        "  catch more or fewer beetles than the old set, so the 2023 value is not directly",
-        "  comparable with earlier years.",
+        "  per plot.",
+        sprintf("- A plot x bout whose traps stayed open more than %d days on average", LONG_DEPLOYMENT_DAYS),
+        "  (long_deployment = TRUE; the usual bout is 14 days) is left out of every rate, its",
+        "  catch and its trap-nights alike. A year where such traps gave more than half the",
+        "  trap-nights has no rate. A year with under half the site's median trap-nights is",
+        "  thin. Both are left out of the trend fit (effort_by_year.csv, status).",
+        "- In 2023 NEON cut sampling from 10 plots to 6, and the plots it kept can catch more",
+        "  or fewer beetles than the old set, so the 2023 value is not directly comparable",
+        "  with earlier years (sampling_notes.csv).",
         "- scientificName collapses subspecies and subgenus variants to the binomial; the",
         "  published name is kept in scientificName_verbatim.",
         "- scientificName reconciles parataxonomist IDs with authoritative expert IDs;",
@@ -592,7 +676,7 @@ function(input, output, session) {
         sprintf("Citation: %s", release_citation()),
         "License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); aggregated and derived by this app."
       ), f_rm)
-      zip_files <- c(f_data, f_cb, env_csv, env_cb_csv, f_rm)
+      zip_files <- c(f_data, f_cb, env_csv, env_cb_csv, f_eby, f_sn, f_rm)
       zip_files <- zip_files[!vapply(zip_files, is.null, logical(1))]
       ok <- tryCatch({
         utils::zip(file, files = zip_files, flags = "-j -q")
@@ -647,8 +731,10 @@ function(input, output, session) {
     req(!is.null(key), key %in% names(q$sets))
     st <- q$sets[[key]]; req(!is.null(st), nrow(st))
     f  <- Filter(function(x) x$key == key, q$flags)[[1]]
+    st <- .with_rate(st)
     show <- intersect(c("siteID", "plotID", "collectDate", "year", "taxonID",
-      "scientificName", "taxonRank", "species_level", "individualCount", "trapnights"), names(st))
+      "scientificName", "taxonRank", "species_level", "individualCount", "trapnights",
+      "traps_sampled", "days_per_trap", "cpn_per_100_trapnights"), names(st))
     head_n <- min(nrow(st), 200L); sv <- st[seq_len(head_n), show, drop = FALSE]
     div(class = "qc-inspector",
       div(class = "qci-head", bs_icon(qc_icon(f$level)),
@@ -668,7 +754,7 @@ function(input, output, session) {
     content = function(file) {
       q <- qc_rx(); st <- q$sets[[input$beetleQcInspect]]; req(!is.null(st))
       st <- cbind(site = rv$siteCode %||% NA_character_,
-                  flag = input$beetleQcInspect %||% NA_character_, st)
+                  flag = input$beetleQcInspect %||% NA_character_, .with_rate(st))
       utils::write.csv(st, file, row.names = FALSE, na = "")
     }, contentType = "text/csv")
 
@@ -678,7 +764,7 @@ function(input, output, session) {
     content = function(file) {
       rep <- beetle_qc_report(rv$data)
       if (is.null(rep)) rep <- data.frame(note = "No data-quality flags for this site.")
-      else rep <- cbind(site = rv$siteCode %||% NA_character_, rep)
+      else rep <- cbind(site = rv$siteCode %||% NA_character_, .with_rate(rep))
       utils::write.csv(rep, file, row.names = FALSE, na = "")
     }, contentType = "text/csv")
 
@@ -687,7 +773,7 @@ function(input, output, session) {
   # table look (.inspect-tbl). Two streams: a community bar -> that SPECIES' rows;
   # an ordination point -> that site x year community (top taxa).
   reveal_cols <- c("siteID", "plotID", "collectDate", "year", "taxonID",
-    "scientificName", "taxonRank", "individualCount", "trapnights")
+    "scientificName", "taxonRank", "individualCount", "trapnights", "traps_sampled")
   records_table_ui <- function(st, cap = NULL) {
     show <- intersect(reveal_cols, names(st))
     head_n <- min(nrow(st), 200L); sv <- st[seq_len(head_n), show, drop = FALSE]
@@ -738,7 +824,7 @@ function(input, output, session) {
       d <- rv$data; sp <- revealTaxon(); req(!is.null(d), !is.null(sp))
       st <- d[!is.na(d$scientificName) & d$scientificName == sp,
               intersect(reveal_cols, names(d)), drop = FALSE]
-      utils::write.csv(st, file, row.names = FALSE, na = "")
+      utils::write.csv(.with_rate(st), file, row.names = FALSE, na = "")
     }, contentType = "text/csv")
 
   # (b) ORDINATION POINT -> that site x year community --------------------------
@@ -795,7 +881,7 @@ function(input, output, session) {
       parts <- strsplit(samp, "\\|")[[1]]; syear <- suppressWarnings(as.integer(parts[2]))
       st <- d[!is.na(d$year) & d$year == syear & d$species_level %in% TRUE,
               intersect(reveal_cols, names(d)), drop = FALSE]
-      utils::write.csv(st, file, row.names = FALSE, na = "")
+      utils::write.csv(.with_rate(st), file, row.names = FALSE, na = "")
     }, contentType = "text/csv")
 
   # "answer up front" banner for the Overview — the community-composition story
@@ -1115,27 +1201,32 @@ function(input, output, session) {
   })
 
   # ---- Trends (inter-annual) ----------------------------------------------
-  trend_data <- reactive({ d <- rv$data; req(d); annual_trend(d) })
+  # The site's full-record site-year table (precomputed) sets the thin and
+  # unavailable flags, so they do not move with the date window.
+  trend_data <- reactive({ d <- rv$data; req(d); annual_trend(d, sy = site_years_for(rv$siteCode)) })
 
   output$trendVerdict <- renderUI({
     t <- trend_data()
     if (is.null(t) || nrow(t) < 2) return(NULL)
+    tc <- trend_call(t); n <- tc$n      # years in the fit (thin and unavailable years left out)
     slope <- attr(t, "slope"); p <- attr(t, "p"); pct <- attr(t, "pct_per_yr")
+    thin_txt <- trend_thin_note(tc)
+    thin_tail <- if (!is.null(thin_txt)) paste0(" ", thin_txt) else ""
     if (is.null(slope) || is.null(p) || !is.finite(slope)) {
       return(div(class = "trend-verdict trend-flat", bs_icon("dash-circle"), span(class = "verdict-text",
-        HTML(sprintf(" Only %d years of data, too few to fit a trend yet.", nrow(t))))))
+        HTML(sprintf(" Only %d comparable years of data, too few to fit a trend yet.%s", n, thin_tail)))))
     }
     # Under 6 years (the suite standard) a regression p-value is noise: show the
     # apparent direction but don't dress it up with a decimal.
-    if (nrow(t) < 6) {
+    if (n < 6) {
       appdir <- if (slope > 0) "an apparent rise" else if (slope < 0) "an apparent decline" else "little change"
       pcttxt <- if (is.finite(pct) && abs(pct) <= 40) sprintf(" (~%+.0f%%/yr)", pct) else ""
       return(div(class = "trend-verdict trend-flat", bs_icon("dash-circle"), span(class = "verdict-text",
-        HTML(sprintf(" Over %d years, catch-per-effort shows <b>%s</b>%s, but %d years is too few to test reliably; read the direction, not the decimal.%s",
-          nrow(t), appdir, pcttxt, nrow(t),
-          if (identical(attr(t, "metric_kind"), "count")) " <i>(raw counts, no effort data)</i>" else "")))))
+        HTML(sprintf(" Over %d years, catch-per-effort shows <b>%s</b>%s, but %d years is too few to test reliably; read the direction, not the decimal.%s%s",
+          n, appdir, pcttxt, n,
+          if (identical(attr(t, "metric_kind"), "count")) " <i>(raw counts, no effort data)</i>" else "",
+          thin_tail)))))
     }
-    tc <- trend_call(t)
     clear <- isTRUE(tc$clear)
     dir <- if (!clear) "flat" else if (slope > 0) "up" else "down"
     icon <- switch(dir, up = "arrow-up-right-circle-fill",
@@ -1148,26 +1239,35 @@ function(input, output, session) {
     # shared with the PDF report).
     body <- if (clear) {
       sprintf(" Over %d years, catch-per-effort is <b>%s</b>%s, statistically clear (%s).",
-        nrow(t), if (slope > 0) "rising" else "declining", pcttxt, fmt_p(p))
+        n, if (slope > 0) "rising" else "declining", pcttxt, fmt_p(p))
     } else if (isTRUE(tc$sig_all)) {
       sprintf(" Over %d years, catch-per-effort shows <b>an apparent %s</b> (%s%s), %s.",
-        nrow(t), if (slope > 0) "rise" else "decline",
+        n, if (slope > 0) "rise" else "decline",
         if (is.finite(pct) && abs(pct) <= 40) sprintf("~%+.0f%%/yr, ", pct) else "", fmt_p(p),
         trend_fail_clause(tc))
     } else {
       sigtxt <- if (is.finite(p)) sprintf("not statistically distinguishable from no change (%s)", fmt_p(p, 2))
                 else "not statistically distinguishable from no change"
-      paste0(sprintf(" Over %d years, catch-per-effort is <b>roughly flat</b>%s, %s.", nrow(t), pcttxt, sigtxt),
+      paste0(sprintf(" Over %d years, catch-per-effort is <b>roughly flat</b>%s, %s.", n, pcttxt, sigtxt),
         if (isTRUE(tc$masked_by_2023))
           sprintf(" Without the 2023 value the series reads as %s (%s).",
             if (tc$slope_ex2023 > 0) "rising" else "declining", fmt_p(tc$p_ex2023)) else "")
     }
-    if (isTRUE(tc$has2023))
-      body <- paste0(body, " 2023 follows NEON's cut from 10 plots to 6 per site, so that year is not directly comparable with earlier years.")
+    # The 2023 plot cut and every other dated note sit on the chart (dashed
+    # lines and bands from R/sampling_notes.R) and in "How this site was
+    # sampled", not in this sentence.
     pnote <- trend_partial_note(tc)
     if (!is.null(pnote)) body <- paste0(body, " ", pnote)
+    body <- paste0(body, thin_tail)
     div(class = paste("trend-verdict", paste0("trend-", dir)), bs_icon(icon), span(class = "verdict-text",
       HTML(paste0(body, raw_txt))))
+  })
+
+  # Phone-width flag for the trend chart (label rows and font size).
+  trendWidth <- reactiveVal(1000)
+  observe({
+    w <- session$clientData$output_trendPlot_width %||% 1000
+    if (abs(w - isolate(trendWidth())) > 40) trendWidth(w)
   })
 
   output$trendPlot <- renderPlotly({
@@ -1176,55 +1276,96 @@ function(input, output, session) {
       return(note_plot("Need at least two years of data for a trend<br><span style='font-size:13px'>try a wider date window via change site</span>"))
     kind <- attr(t, "metric_kind") %||% "cpn"
     ytitle <- if (kind == "cpn") "catch per 100 trap-nights" else "individuals caught"
-    t_tip <- pin_card_html(title = paste0(t$year, " at ", input$site %||% "this site"),
-      lines = sprintf("%.1f %s", t$metric, ytitle), tag = paste0("year-", t$year))
-    # Years missing part of the core season get hollow markers (they are left
-    # out of the season check in trend_call()); the plotted value is unchanged.
-    part <- if ("partial" %in% names(t)) t$partial %in% TRUE else rep(FALSE, nrow(t))
-    p <- plot_ly(x = ~t$year, y = ~t$metric, type = "scatter", mode = "lines+markers",
-      name = "observed", customdata = t_tip, line = list(color = "#36d98a", width = 3),
-      marker = list(size = 9, color = "#36d98a",
-                    symbol = ifelse(part, "circle-open", "circle"),
-                    line = list(color = "#36d98a", width = 2)),
-      text = ifelse(part, " (partial season)", ""),
-      hovertemplate = paste0("%{x}: %{y:.1f} ", ytitle, "%{text}<extra></extra>"))
+    site <- rv$siteCode %||% input$site %||% ""
+    width <- trendWidth(); narrow <- width < 560
+    # One row per calendar year in range. A year with no row was not sampled, a
+    # thin year keeps its value in grey, an unavailable year has no value; the
+    # line joins comparable years only, so it never runs across a gap.
+    g <- merge(data.frame(year = seq(min(t$year), max(t$year))), as.data.frame(t),
+               by = "year", all.x = TRUE)
+    thin <- g$thin %in% TRUE & is.finite(g$metric)
+    main <- is.finite(g$metric) & !thin
+    part <- g$partial %in% TRUE & main
+    effort_line <- ifelse(is.finite(g$trapnights),
+      sprintf("<br>%s beetles over %s trap-nights", fmt_int(round(g$individuals)), fmt_int(round(g$trapnights))), "")
+    hov <- sprintf("<b>%d</b>: %.1f %s%s%s%s", g$year, g$metric, ytitle, effort_line,
+      ifelse(part, "<br>Partial season: left out of the season check", ""),
+      ifelse(thin, paste0("<br>Thin year: ", g$thin_reason, "; left out of the trend"), ""))
+    tips <- pin_card_html(title = paste0(g$year, " at ", site),
+      lines = sprintf("%.1f %s", g$metric, ytitle), tag = paste0("year-", g$year))
+    p <- plot_ly() %>%
+      add_trace(x = g$year, y = ifelse(main, g$metric, NA_real_), type = "scatter", mode = "lines",
+        connectgaps = FALSE, line = list(color = "#36d98a", width = 3),
+        name = "observed", showlegend = FALSE, hoverinfo = "skip")
+    if (any(main))
+      p <- p %>% add_trace(x = g$year[main], y = g$metric[main], type = "scatter", mode = "markers",
+        name = "observed", showlegend = FALSE, customdata = tips[main], text = hov[main],
+        marker = list(size = 9, color = "#36d98a", symbol = ifelse(part[main], "circle-open", "circle"),
+                      line = list(color = "#36d98a", width = 2)),
+        hovertemplate = "%{text}<extra></extra>")
+    if (any(thin))
+      p <- p %>% add_trace(x = g$year[thin], y = g$metric[thin], type = "scatter", mode = "markers",
+        name = "thin year", showlegend = FALSE, customdata = tips[thin], text = hov[thin],
+        marker = list(size = 9, color = "rgba(150,150,150,0.12)", symbol = "circle",
+                      line = list(color = "#8c8c8c", width = 2)),
+        hovertemplate = "%{text}<extra></extra>")
     pred <- attr(t, "pred")
-    if (!is.null(pred) && length(pred) == nrow(t) && nrow(t) >= 6) {
-      p <- p %>% add_trace(x = t$year, y = pred, mode = "lines", name = "trend",
-        line = list(color = "#e0b43a", width = 2, dash = "dash"),
-        hoverinfo = "skip", inherit = FALSE)
+    if (!is.null(pred) && length(pred) == nrow(t) && trend_call(t)$n >= 6) {
+      p <- p %>% add_trace(x = t$year, y = pred, type = "scatter", mode = "lines", name = "trend",
+        showlegend = FALSE, line = list(color = "#e0b43a", width = 2, dash = "dash"), hoverinfo = "skip")
     }
-    # NEON design-change markers: dashed verticals at 2018 (4 to 3 traps per plot)
-    # and 2023 (10 to 6 plots per site) when they fall inside the plotted years.
-    # Per-trap-night effort absorbs the 2018 change; the 2023 plot cut changes
-    # which plots are sampled, so values either side are not directly comparable.
-    design_changes <- c(`2018` = "2018: 4 to 3 traps per plot",
-                        `2023` = "2023: 10 to 6 plots per site")
-    yr_rng <- range(t$year, na.rm = TRUE)
-    dc_yrs <- as.numeric(names(design_changes))
-    dc_in <- dc_yrs >= yr_rng[1] & dc_yrs <= yr_rng[2]
-    p <- plotly_theme(p) %>% plotly::layout(
-      xaxis = list(title = "", dtick = 1),
-      yaxis = list(title = ytitle, rangemode = "tozero"))
-    if (any(dc_in)) {
-      dc_shapes <- lapply(dc_yrs[dc_in], function(x) list(
-        type = "line", xref = "x", yref = "paper", x0 = x, x1 = x, y0 = 0, y1 = 1,
-        line = list(color = "rgba(140,140,140,0.75)", width = 1.5, dash = "dash")))
-      # short labels, each to the left of its line and at its own height so the
-      # two never collide on a phone; the full wording is on hover.
-      dc_short <- c(`2018` = "4 to 3 traps", `2023` = "10 to 6 plots")
-      dc_notes <- lapply(which(dc_in), function(i) list(
-        x = dc_yrs[i], xref = "x", y = if (i == 1L) 1 else 1.07, yref = "paper",
-        yanchor = "bottom", xanchor = "right", xshift = -3,
-        text = dc_short[[i]], hovertext = design_changes[[i]], showarrow = FALSE,
-        font = list(size = 10, color = "rgba(140,140,140,1)")))
-      # Append to whatever shapes/annotations the built figure already carries.
-      # A second layout(shapes = ...) call does not reliably replace or extend an
-      # earlier one, so merge on the built object instead.
-      p <- plotly::plotly_build(p)
-      p$x$layout$shapes <- c(p$x$layout$shapes %||% list(), dc_shapes)
-      p$x$layout$annotations <- c(p$x$layout$annotations %||% list(), dc_notes)
+    p <- plotly_theme(p, legend = FALSE)
+    # Marks from R/sampling_notes.R: a dashed line for each design change and a
+    # light band for each gap or year with no rate. Labels sit above the plot in
+    # as many rows as they need not to overlap; the full sentence is on hover.
+    mk <- sampling_marks(site, g$year, gap_years = g$year[!main])
+    shapes <- c(
+      lapply(seq_len(nrow(mk$bands)), function(i) list(type = "rect", xref = "x", yref = "paper",
+        x0 = mk$bands$year[i] - 0.5, x1 = mk$bands$year[i] + 0.5, y0 = 0, y1 = 1, layer = "below",
+        fillcolor = "rgba(140,140,140,0.14)", line = list(width = 0))),
+      lapply(seq_len(nrow(mk$lines)), function(i) list(type = "line", xref = "x", yref = "paper",
+        x0 = mk$lines$x[i], x1 = mk$lines$x[i], y0 = 0, y1 = 1,
+        line = list(color = "rgba(140,140,140,0.8)", width = 1.5, dash = "dash"))))
+    labs <- rbind(
+      if (nrow(mk$bands)) data.frame(x = mk$bands$year, label = mk$bands$label, hover = mk$bands$hover,
+                                     anchor = "center", stringsAsFactors = FALSE),
+      if (nrow(mk$lines)) data.frame(x = mk$lines$x, label = mk$lines$label, hover = mk$lines$hover,
+                                     anchor = ifelse(mk$lines$x > mean(range(g$year)), "right", "left"),
+                                     stringsAsFactors = FALSE))
+    n_rows <- 0L; notes <- list()
+    if (!is.null(labs) && nrow(labs)) {
+      labs <- labs[order(labs$x), , drop = FALSE]
+      fs <- if (narrow) 9.5 else 10.5
+      px_per_year <- max(10, (width - 90) / (diff(range(g$year)) + 1.2))
+      w_years <- (nchar(labs$label) * fs * 0.56 + 8) / px_per_year
+      lo <- ifelse(labs$anchor == "left", labs$x, ifelse(labs$anchor == "right", labs$x - w_years, labs$x - w_years / 2))
+      hi <- lo + w_years
+      row_end <- numeric(0); labs$row <- 0L
+      for (i in seq_len(nrow(labs))) {
+        r <- which(row_end < lo[i])[1]
+        if (is.na(r)) { row_end <- c(row_end, hi[i]); r <- length(row_end) } else row_end[r] <- hi[i]
+        labs$row[i] <- r - 1L
+      }
+      n_rows <- length(row_end)
+      wrap <- function(x) paste(strwrap(x, 60), collapse = "<br>")
+      notes <- lapply(seq_len(nrow(labs)), function(i) list(
+        x = labs$x[i], xref = "x", y = 1, yref = "paper", yanchor = "bottom",
+        yshift = 4 + labs$row[i] * (fs + 6), xanchor = labs$anchor[i],
+        xshift = if (labs$anchor[i] == "left") 3 else if (labs$anchor[i] == "right") -3 else 0,
+        text = labs$label[i], hovertext = wrap(labs$hover[i]), showarrow = FALSE,
+        font = list(size = fs, color = "rgba(120,120,120,1)")))
     }
+    p <- p %>% plotly::layout(
+      xaxis = list(title = "", dtick = 1, range = c(min(g$year) - 0.6, max(g$year) + 0.6),
+                   tickangle = if (narrow) -45 else 0),
+      yaxis = list(title = ytitle, rangemode = "tozero"),
+      margin = list(l = 55, r = 30, b = if (narrow) 56 else 46,
+                    t = 12 + n_rows * (if (narrow) 15.5 else 16.5)))
+    # Append to the built figure: a second layout(shapes = ...) call does not
+    # reliably extend an earlier one.
+    p <- plotly::plotly_build(p)
+    p$x$layout$shapes <- c(p$x$layout$shapes %||% list(), shapes)
+    p$x$layout$annotations <- c(p$x$layout$annotations %||% list(), notes)
     p
   })
 
@@ -1820,11 +1961,22 @@ function(input, output, session) {
       rng <- merge(rng, si[, c("site", "name", "lat", "lng")],
                    by.x = "siteID", by.y = "site")
       if (!nrow(rng)) return(base)
+      # Dot AREA follows catch per 100 trap-nights, scaled to this species' best
+      # site, so a site sampled for more years does not draw a bigger dot. The
+      # raw count and the effort stay in the tooltip.
+      cpn <- if ("cpn" %in% names(rng)) rng$cpn else rep(NA_real_, nrow(rng))
+      top <- suppressWarnings(max(cpn, na.rm = TRUE))
+      rng$radius <- if (is.finite(top) && top > 0) pmax(5, 34 * sqrt(pmax(0, cpn) / top)) else 8
+      rng$radius[!is.finite(rng$radius)] <- 5
+      rng$tip <- sprintf("<b>%s</b><br><i>%s</i>: %s per 100 trap-nights<br>%s individuals over %s trap-nights",
+        rng$siteID, htmltools::htmlEscape(sp),
+        ifelse(is.finite(cpn), formatC(cpn, format = "f", digits = 2), "n/a"),
+        fmt_int(rng$individualCount),
+        if ("trapnights" %in% names(rng)) fmt_int(round(rng$trapnights)) else "?")
       return(base %>% addCircleMarkers(data = rng, lng = ~lng, lat = ~lat, layerId = ~siteID,
-        radius = ~pmax(12, sqrt(individualCount) * 2.2), color = "#36d98a",
+        radius = ~radius, color = "#36d98a",
         fillOpacity = 0.75, stroke = TRUE, weight = 1.5,
-        label = ~lapply(sprintf("<b>%s</b><br><i>%s</i>: %s individuals",
-          siteID, htmltools::htmlEscape(sp), fmt_int(individualCount)), htmltools::HTML)))
+        label = ~lapply(tip, htmltools::HTML)))
     }
     pal <- c(neon = "#36d98a", demo = "#e0b43a")
     # CLICK opens the same Explore | About choice popup as the splash picker — no
@@ -1905,14 +2057,18 @@ function(input, output, session) {
     si <- SITE_INDEX; if (is.null(si)) return(NULL)
     # Default order is state then site, not richness: cross-site rankings are HELD.
     hdr <- c(site = "Site", name = "Name", state = "State", richness = "Species",
-             individuals = "Individuals", dominant = "Dominant species", source = "Source")
+             individuals = "Individuals", cpn = "Catch per 100 trap-nights",
+             dominant = "Dominant species", source = "Source")
     # Source only says something when demo and NEON sites are mixed.
     cols <- if (length(unique(si$source)) > 1) names(hdr) else setdiff(names(hdr), "source")
+    cols <- intersect(cols, names(si))
     tab <- si[order(si$state, si$site), cols]
     names(tab) <- unname(hdr[cols])
-    DT::datatable(tab, rownames = FALSE, selection = "none",
+    dt <- DT::datatable(tab, rownames = FALSE, selection = "none",
                   options = list(pageLength = 10, dom = "tp", scrollX = TRUE, order = list())) %>%
       DT::formatCurrency("Individuals", currency = "", interval = 3, mark = ",", digits = 0)
+    if ("cpn" %in% cols) dt <- DT::formatRound(dt, "Catch per 100 trap-nights", digits = 2)
+    dt
   })
 
   output$indicatorTable <- DT::renderDT({
@@ -1952,6 +2108,8 @@ function(input, output, session) {
       tags$ul(
         tags$li("Catch is normalised to ", tags$b("catch per 100 trap-nights", .noWS = "after"),
                 ". Effort comes from every distinct collected trap record, including sampled plot × bouts with zero Carabidae. The result is an activity-density index, not population density."),
+        tags$li(tags$b("Long deployments."),
+                sprintf(" A plot × bout whose traps stayed open more than %d days on average (the usual bout is 14) is left out of every rate, its beetles and its trap-nights alike; it stays in the raw totals and is listed under Data-quality review. A year where such traps gave most of the trap-nights has no rate, and a year with under half the site's median trap-nights is thin: both are grey on the trend chart and left out of the fit.", LONG_DEPLOYMENT_DAYS)),
         tags$li(tags$b("Species vs. higher taxa (QA/QC)."),
                 " Not every beetle is named to species; some are left at genus (\"",
                 tags$em("Bembidion", .noWS = "before"), " sp.\") or family (\"Carabidae\"). Counting those as if each were its own species ",
@@ -1961,7 +2119,8 @@ function(input, output, session) {
         tags$li(tags$b("How current is this?"), " ", release_currency_text()),
         tags$li("Hill numbers (Hill 1973; Jost 2006); Hurlbert (1971) rarefaction; Gotelli & Colwell (2001) accumulation; Dufrêne & Legendre (1997) indicator value; NEON ground-beetle sampling design (Hoekman et al. 2017, ", tags$em("Ecosphere"), " 8(4):e01744)."),
         tags$li("Real bundles reconcile parataxonomist IDs with authoritative ", tags$b("expert IDs", .noWS = "after"),
-                ". Per-trap-night effort absorbs the 2018 change from 4 to 3 traps per plot. In 2023 NEON cut sampling from 10 plots to 6, and the plots it kept can catch more or fewer beetles than the old set, so the 2023 value is not directly comparable with earlier years."),
+                ". Per-trap-night effort absorbs the 2018 change from 4 to 3 traps per plot. In 2023 NEON cut sampling from 10 plots to 6, and the plots it kept can catch more or fewer beetles than the old set, so the 2023 value is not directly comparable with earlier years. Each site's effort by year and its dated notes, with NEON's sources, are under ",
+                how_sampled_link(.noWS = "after"), "."),
         tags$li(tags$b("Download the data."), " The ", tags$b("Data + codebook"),
                 " button exports the loaded site as a tidy one-row-per-plot×bout×species table, bundled with a column ",
                 tags$b("codebook"), " and a provenance README so it loads straight into R/pandas and documents itself.")),

@@ -115,10 +115,15 @@ note_gg <- function(msg = "Not enough data for this window") {
 }
 scope_cap <- function(d) {
   tn <- tryCatch(effort_trapnights(d), error = function(e) NA_real_)
+  tr <- tryCatch(rate_trapnights(d), error = function(e) NA_real_)
   dr <- range(d$date, na.rm = TRUE)
-  ascii(sprintf("NEON ground-beetle pitfall trapping  |  %s to %s  |  %s trap-nights",
+  # The rates use the trap-nights left after long deployments; say so when the
+  # two totals differ, so a reader dividing by the caption gets the bar.
+  used <- if (is.finite(tn) && is.finite(tr) && tr < tn)
+    sprintf(" (%s in the rates)", format(round(tr), big.mark = ",")) else ""
+  ascii(sprintf("NEON ground-beetle pitfall trapping  |  %s to %s  |  %s trap-nights%s",
                 format(dr[1], "%b %Y"), format(dr[2], "%b %Y"),
-                if (is.finite(tn)) format(round(tn), big.mark = ",") else "?"))
+                if (is.finite(tn)) format(round(tn), big.mark = ",") else "?", used))
 }
 
 # Community composition bar (species-level, by catch per 100 trap-nights).
@@ -190,7 +195,9 @@ embed_chart <- function(p, yTop, height_in) {
 }
 
 # ---- the composer ----------------------------------------------------------
-render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL) {
+# `site` (the NEON code) picks the full-record effort table (global.R
+# site_years_for()) and the dated notes (R/sampling_notes.R) for page 3.
+render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL, site = NULL) {
   PDF_DEV(file, width = PG$w, height = PG$h, onefile = TRUE)
   on.exit(grDevices::dev.off(), add = TRUE)
 
@@ -254,8 +261,9 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL) {
                     colx = c(0.00, 0.50, 0.68, 0.85), yTop = y, faces = c(3, 1, 1, 1), repeat_header = rh)
     more_n <- nrow(spct) - nrow(sp_show)
     if (more_n > 0) y <- draw_para(sprintf("+ %d more species recorded", more_n), y, 9, PG$muted, 3)
-    y <- draw_para(paste("Catch per 100 trap-nights (/100 TN) uses every valid collected trap opportunity;",
-      "Detected is the share of sampled plot x bouts with a catch, not detection-corrected occupancy."), y, 8.5, PG$muted)
+    y <- draw_para(paste("Catch per 100 trap-nights (/100 TN) uses every valid collected trap opportunity except",
+      "traps left open more than 3 weeks. Detected is the share of sampled plot x bouts with a catch,",
+      "not detection-corrected occupancy; a plot x bout is 4 traps before 2018 and 3 after."), y, 8.5, PG$muted)
   } else y <- draw_para("No species-level identifications in this window.", y, 9.5, PG$muted)
 
   # seasonality + trend
@@ -272,23 +280,28 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL) {
   # One trend implementation: call the same annual_trend() the dashboard uses,
   # including its under-6-years guard, so the report and the app never disagree
   # (and a no-effort bundle falls back to raw counts instead of emitting nothing).
-  tr <- tryCatch(annual_trend(d), error = function(e) NULL)
+  # The full-record effort table sets the thin and no-rate years, as in the app.
+  sy <- if (!is.null(site) && exists("site_years_for")) site_years_for(site) else NULL
+  if (is.null(sy)) sy <- tryCatch(beetle_site_years(d), error = function(e) NULL)
+  tr <- tryCatch(annual_trend(d, sy = sy), error = function(e) NULL)
   if (!is.null(tr) && nrow(tr) >= 2) {
-    ny <- length(unique(tr$year)); sl <- attr(tr, "slope"); pv <- attr(tr, "p"); pct <- attr(tr, "pct_per_yr")
+    tc <- trend_call(tr)
+    thin_txt <- trend_thin_note(tc, grey = FALSE)
+    ny <- tc$n; sl <- attr(tr, "slope"); pv <- attr(tr, "p"); pct <- attr(tr, "pct_per_yr")
     metric_txt <- if (identical(attr(tr, "metric_kind"), "count")) "raw catch (no effort data)"
                   else "effort-adjusted catch per 100 trap-nights"
     if (is.null(sl) || !is.finite(sl) || ny < 6) {
       appdir <- if (!is.null(sl) && is.finite(sl)) {
         if (sl > 0) "an apparent rise" else if (sl < 0) "an apparent decline" else "little change"
       } else "no fittable trend"
-      y <- draw_para(sprintf(paste("Across %d years, %s shows %s. %d years is too few to test reliably -",
-        "read the direction, not the decimal."), ny, metric_txt, appdir, ny), y, 9.5, gapAfter = 0.06)
+      y <- draw_para(paste(sprintf(paste("Across %d years, %s shows %s. %d years is too few to test reliably -",
+        "read the direction, not the decimal."), ny, metric_txt, appdir, ny), thin_txt %||% ""),
+        y, 9.5, gapAfter = 0.06)
     } else {
       # Same three-way call as the in-app verdict (trend_call()): a trend is
       # "statistically clear" only if it also holds without the 2023 value and
-      # with partial-season years left out. The 2023 design sentence is printed
-      # once, in the muted note below.
-      tc <- trend_call(tr)
+      # with partial-season years left out. The dated design changes are on
+      # page 3, from R/sampling_notes.R.
       pcttxt <- if (is.finite(pct) && abs(pct) <= 40) sprintf(" (%+.0f%%/yr)", pct) else ""
       txt <- if (isTRUE(tc$clear)) {
         sprintf("Across %d years, %s is %s%s - statistically clear, %s.",
@@ -308,13 +321,13 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL) {
       }
       pnote <- trend_partial_note(tc)
       if (!is.null(pnote)) txt <- paste(txt, pnote)
+      if (!is.null(thin_txt)) txt <- paste(txt, thin_txt)
       y <- draw_para(txt, y, 9.5, gapAfter = 0.06)
     }
-    # design-change marker, the printed twin of the dashed lines on the app's trend chart
-    if (2023 %in% tr$year)
-      y <- draw_para(paste("2023 marks NEON's cut from 10 plots to 6 per site; that year's value is",
-        "not directly comparable with earlier years. 2018 marks the change from 4 to 3 traps per plot."),
-        y, 9, PG$muted, gapAfter = 0.06)
+    # the printed twin of the trend chart's dashed lines and bands
+    y <- draw_para(paste0("Page 3 gives this site's effort by year and NEON's dated changes to the sampling",
+      if (!is.null(sy) && 2023L %in% sy$year) ", including the 2023 cut from 10 plots to 6." else "."),
+      y, 9, PG$muted, gapAfter = 0.06)
   } else y <- draw_para("Fewer than two years in this window - no trend.", y, 9.5, PG$muted)
 
   # environmental driver (if env available)
@@ -344,5 +357,29 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL) {
   # plus the trend and driver notes previously pushed it past the page bottom)
   season_h <- max(1.6, min(2.9, PG$ch - 0.35 - y))
   y <- embed_chart(chart_season(d), y, height_in = season_h)
+
+  # ---------- PAGE 3: how this site was sampled ----------
+  # The printed twin of the app's "How this site was sampled" view: effort by
+  # year from the bundle and the site's dated notes (R/sampling_notes.R).
+  eb <- if (exists("effort_by_year")) effort_by_year(sy, site) else NULL
+  tab <- if (!is.null(eb)) effort_table_display(eb, times = "x") else NULL
+  if (!is.null(tab) && nrow(tab)) {
+    new_page(3, label); y <- 0.5
+    y <- draw_h4("How this site was sampled", y)
+    rh <- function() { new_page(3, label); 0.5 }
+    rows <- lapply(seq_len(nrow(tab)), function(i) as.character(unlist(tab[i, ])))
+    y <- draw_table(names(tab), rows, colx = c(0.00, 0.10, 0.27, 0.38, 0.62), yTop = y,
+                    repeat_header = rh)
+    y <- draw_para(EFFORT_TABLE_LEGEND, y, 8.5, PG$muted, gapAfter = 0.14)
+    notes <- sampling_notes_for(site %||% "", years = eb$year[eb$status != "not sampled"])
+    if (!is.null(notes) && nrow(notes)) {
+      y <- draw_h4("Dated notes", y)
+      for (i in seq_len(nrow(notes))) {
+        if (y > PG$ch - 1.0) { new_page(4, label); y <- 0.5 }
+        y <- draw_para(sprintf("%s. %s (%s)", note_when(notes$start[i], notes$end[i]), notes$text[i],
+                               notes$source_label[i]), y, 9, gapAfter = 0.06)
+      }
+    }
+  }
   invisible(file)
 }
