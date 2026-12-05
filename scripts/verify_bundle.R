@@ -353,8 +353,8 @@ if (inherits(signals, "error") || !is.data.frame(signals) || !nrow(signals)) {
         identical(is.na(have$value), is.na(wv)) &&
         all(abs(have$value - wv) <= 1e-6, na.rm = TRUE) &&
         isTRUE(all.equal(as.numeric(have$effort), want$trapnights)) &&
-        identical(as.logical(have$thin), want$thin) &&
-        all(nzchar(have$note[have$thin | is.na(have$value)]))
+        identical(as.logical(have$thin), want$thin | is.na(wv)) &&   # an NA value is thin
+        all(nzchar(have$note[have$thin]))
       sig_n <- sig_n + 1L
       if (!isTRUE(ok)) {
         sig_bad <- sig_bad + 1L

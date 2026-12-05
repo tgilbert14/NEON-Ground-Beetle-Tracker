@@ -16,23 +16,26 @@
 #                  beetle_richness_rare: expected species-level taxa in a random
 #                    50 species-level individuals (Hurlbert rarefaction, the
 #                    formula the Diversity tab draws); NA below 50 individuals
-#   value (num)    the rate or index, rounded to 6 decimals so every platform
-#                  writes the same bytes; filled on thin rows where it can be
-#                  computed, NA only where it cannot (no trap-nights left, or
-#                  under 50 individuals)
-#   unit (chr)     one string per signal
-#   effort (num)   trap-nights behind the value (long deployments left out); the
-#                  same catch feeds both signals
+#   value (num)    the rate or index, rounded to 6 decimals; filled wherever it
+#                  can be computed, thin or not, and a true zero stays 0. NA only
+#                  where the signal cannot be computed for a sampled year (no
+#                  trap-nights left after long deployments, or fewer than 50
+#                  species-level individuals); such a row is thin with a note
+#   unit (chr)     one string per signal; the rarefaction level is 50 at every
+#                  site, and the unit names it
+#   effort (num)   trap-nights behind the value (long deployments left out),
+#                  rounded to 6 decimals; the same catch feeds both signals
 #   effort_unit    "trap-nights"
-#   thin (lgl)     under half the site's median trap-nights, or long deployments
-#                  gave more than half the year's trap-nights (no comparable
-#                  rate in the app)
+#   thin (lgl)     the site-year is under half the site's median trap-nights,
+#                  or long deployments gave more than half of its trap-nights
+#                  (no comparable rate in the app), or the value is NA
 #   note (chr)     why a row is thin or NA, and any long deployments left out;
 #                  "" when there is nothing to say
 #
 # Attributes: contract, product, release, data_through, thin_rule, signals. No
-# build date or time anywhere, so the same bundles always give an identical()
-# object; ci/test.sh rebuilds it and fails on any difference.
+# build date or time anywhere, so the same bundles always give the same object.
+# ci/test.sh rebuilds it and scripts/check_annual_signals.R compares the two by
+# content (values and effort within 1e-6, everything else identical()).
 #
 #   Rscript scripts/build_annual_signals.R
 #   GBT_ANNUAL_SIGNALS_OUT=/tmp/x.rds Rscript scripts/build_annual_signals.R   # write elsewhere
@@ -58,9 +61,9 @@ ANNUAL_SIGNALS_DEFS <- c(
     "individuals from the same catch (Hurlbert rarefaction), NA when fewer than 50 were caught."))
 
 ANNUAL_SIGNALS_THIN_RULE <- paste(
-  "A site-year is thin when its trap-nights, after leaving out plot-bouts whose traps stayed open",
-  "more than 21 days, are under half the site's median year, or when such long plot-bouts gave",
-  "more than half of its trap-nights.")
+  "A row is thin when its site-year's trap-nights, after leaving out plot-bouts whose traps stayed",
+  "open more than 21 days, are under half the site's median year, when such long plot-bouts gave",
+  "more than half of its trap-nights, or when the signal cannot be computed for that year.")
 
 build_annual_signals <- function(sites = available_sites()) {
   rows <- list()
@@ -99,14 +102,15 @@ build_annual_signals <- function(sites = available_sites()) {
         rich_note <- c(rich_note, sprintf("%s species-level individuals, under the %d needed to rarefy",
                                           formatC(n_ind, format = "d", big.mark = ","), RAREFY_N))
       join <- function(x) if (length(x)) paste(x, collapse = "; ") else ""
+      vals <- round(c(act, rich), 6)
       rows[[length(rows) + 1L]] <- data.frame(
         site = s, year = y,
         signal = names(ANNUAL_SIGNALS_UNITS),
-        value = round(c(act, rich), 6),
+        value = vals,
         unit = unname(ANNUAL_SIGNALS_UNITS),
-        effort = if (is.finite(tn)) tn else 0,
+        effort = round(if (is.finite(tn)) tn else 0, 6),
         effort_unit = "trap-nights",
-        thin = thin,
+        thin = thin | is.na(vals),       # a value that cannot be computed is thin
         note = c(join(act_note), join(rich_note)),
         stringsAsFactors = FALSE)
     }
@@ -135,7 +139,7 @@ if (!identical(Sys.getenv("GBT_ANNUAL_SIGNALS_DRY"), "1")) {
   sig <- build_annual_signals()
   saveRDS(sig, path, compress = "xz")
   thin_n <- sum(sig$thin[sig$signal == "beetle_activity"])
-  cat(sprintf("annual signals written to %s: %d rows · %d sites · %d site-years (%d thin) · %.3f MB\n",
-              path, nrow(sig), length(unique(sig$site)), sum(sig$signal == "beetle_activity"),
+  cat(sprintf("annual signals written to %s: %d rows (%d thin) · %d sites · %d site-years (%d thin) · %.3f MB\n",
+              path, nrow(sig), sum(sig$thin), length(unique(sig$site)), sum(sig$signal == "beetle_activity"),
               thin_n, file.size(path) / 1e6))
 }
