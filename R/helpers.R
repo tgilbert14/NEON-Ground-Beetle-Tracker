@@ -164,6 +164,79 @@ effort_opportunity_complete <- function(d) {
     any(d$record_type == "effort", na.rm = TRUE)
 }
 
+# ---- long deployments and thin years ----------------------------------------
+# A NEON pitfall bout is about two weeks: the median plot-bout in every year of
+# the bundle ran 14 days per trap. In 2020 (COVID-19 limits) and at YELL in 2022
+# (the June flood), and now and then elsewhere, traps stayed out for months, up
+# to 245 days. Catch from those traps does not compare with a two-week bout, so a
+# plot-bout whose mean days per trap (trapnights / traps_sampled) is above
+# LONG_DEPLOYMENT_DAYS leaves every rate, numerator and denominator alike. It
+# stays in the raw totals, the trap-night tile, the export and the QC flag.
+LONG_DEPLOYMENT_DAYS <- 21
+# A site-year with more than this share of its trap-nights in long plot-bouts has
+# no comparable rate: the trend shows it as unavailable.
+LONG_SHARE_UNAVAILABLE <- 0.5
+# A site-year with fewer rate trap-nights than this share of the site's median
+# year is thin: drawn grey, left out of trend fits, correlations and rankings.
+THIN_EFFORT_SHARE <- 0.5
+
+days_per_trap <- function(trapnights, traps_sampled) {
+  tn <- suppressWarnings(as.numeric(trapnights))
+  ts <- suppressWarnings(as.numeric(traps_sampled))
+  ok <- is.finite(tn) & is.finite(ts) & ts > 0
+  out <- rep(NA_real_, length(tn))
+  out[ok] <- tn[ok] / ts[ok]
+  out
+}
+
+# TRUE for a plot-bout left open more than LONG_DEPLOYMENT_DAYS per trap. A row
+# without a trap count (legacy or demo bundles) cannot be judged and stays FALSE.
+long_deployment <- function(trapnights, traps_sampled) {
+  dpt <- days_per_trap(trapnights, traps_sampled)
+  is.finite(dpt) & dpt > LONG_DEPLOYMENT_DAYS
+}
+
+.plot_bout_key <- function(d) paste(d$siteID, d$plotID, as.character(d$collectDate), sep = "|")
+
+# One row per sampled plot x bout: siteID, plotID, collectDate, trapnights,
+# traps_sampled, year, mon, ym, days_per_trap, long. New bundles read the explicit
+# effort anchors; legacy bundles fall back to the effort copied onto catch rows.
+beetle_plot_bouts <- function(d) {
+  if (is.null(d) || !nrow(d) || !"trapnights" %in% names(d)) return(NULL)
+  e <- if (effort_opportunity_complete(d)) beetle_effort_rows(d) else d
+  if (!"siteID" %in% names(e)) e$siteID <- NA_character_
+  if (!"traps_sampled" %in% names(e)) e$traps_sampled <- NA_integer_
+  u <- data.frame(siteID = e$siteID, plotID = e$plotID, collectDate = e$collectDate,
+                  trapnights = suppressWarnings(as.numeric(e$trapnights)),
+                  traps_sampled = suppressWarnings(as.integer(e$traps_sampled)),
+                  stringsAsFactors = FALSE)
+  u <- u[is.finite(u$trapnights) & u$trapnights > 0 & !is.na(u$collectDate), , drop = FALSE]
+  u <- u[!duplicated(u[, c("siteID", "plotID", "collectDate", "trapnights")]), , drop = FALSE]
+  if (!nrow(u)) return(NULL)
+  dt <- as.Date(substr(as.character(u$collectDate), 1, 10))
+  u$year <- as.integer(format(dt, "%Y"))
+  u$mon <- as.integer(format(dt, "%m"))
+  u$ym <- substr(as.character(dt), 1, 7)
+  u$days_per_trap <- days_per_trap(u$trapnights, u$traps_sampled)
+  u$long <- long_deployment(u$trapnights, u$traps_sampled)
+  u
+}
+
+# The plot-bouts every rate is built on: sampled, and not a long deployment.
+beetle_rate_plot_bouts <- function(d) {
+  pb <- beetle_plot_bouts(d)
+  if (is.null(pb)) return(NULL)
+  pb[!pb$long, , drop = FALSE]
+}
+
+# Trap-nights behind every rate (long deployments left out). The trap-night
+# tile and the effort totals keep effort_trapnights(), which counts them all.
+rate_trapnights <- function(d) {
+  pb <- beetle_rate_plot_bouts(d)
+  if (is.null(pb) || !nrow(pb)) return(NA_real_)
+  sum(pb$trapnights)
+}
+
 beetle_effort_eligible_catches <- function(d) {
   complete <- effort_opportunity_complete(d)
   out <- beetle_catches(d)
@@ -172,8 +245,98 @@ beetle_effort_eligible_catches <- function(d) {
   if (complete && "effort_status" %in% names(out)) {
     keep <- keep & out$effort_status == "valid_sample_collected"
   }
+  # Catch from a long deployment is not comparable with a two-week bout, so it
+  # leaves every rate along with its trap-nights (LONG_DEPLOYMENT_DAYS).
+  if ("traps_sampled" %in% names(out))
+    keep <- keep & !long_deployment(out$trapnights, out$traps_sampled)
+  if (complete) {
+    pb <- beetle_plot_bouts(d)
+    if (!is.null(pb) && any(pb$long))
+      keep <- keep & !(.plot_bout_key(out) %in% .plot_bout_key(pb[pb$long, , drop = FALSE]))
+  }
   out[keep %in% TRUE, , drop = FALSE]
 }
+
+# ---- effort by site-year -------------------------------------------------------
+# One row per sampled year at one site: the effort the "How this site was
+# sampled" table shows, the thin and unavailable flags the trend, the PDF and the
+# Atlas feed (scripts/build_annual_signals.R) all read, and the rate behind them.
+#   plots, traps_per_plot  median plots per bout and traps per plot-bout
+#   bouts                  distinct collection dates
+#   trapnights_all         every sampled plot-bout
+#   trapnights             plot-bouts in the rate (no long deployments)
+#   long_bouts, long_share long plot-bouts and their share of trapnights_all
+#   individuals, cpn       eligible catch and catch per 100 trapnights
+#   unavailable            long_share > LONG_SHARE_UNAVAILABLE (no comparable rate)
+#   thin                   unavailable, or trapnights under THIN_EFFORT_SHARE of
+#                          the site's median year; `reason` says which
+beetle_site_years <- function(d) {
+  pb <- beetle_plot_bouts(d)
+  if (is.null(pb) || !nrow(pb)) return(NULL)
+  yrs <- sort(unique(pb$year))
+  elig <- beetle_effort_eligible_catches(d)
+  ey <- if (!is.null(elig) && nrow(elig))
+    as.integer(format(as.Date(substr(as.character(elig$collectDate), 1, 10)), "%Y")) else integer(0)
+  rows <- lapply(yrs, function(y) {
+    p <- pb[pb$year == y, , drop = FALSE]
+    per_bout <- tapply(p$plotID, as.character(p$collectDate), function(x) length(unique(x)))
+    tn_all <- sum(p$trapnights)
+    tn_long <- sum(p$trapnights[p$long])
+    tn <- tn_all - tn_long
+    ind <- if (length(ey)) sum(elig$individualCount[ey == y], na.rm = TRUE) else 0
+    data.frame(year = y,
+               plots = as.integer(round(stats::median(per_bout))),
+               traps_per_plot = if (all(is.na(p$traps_sampled))) NA_integer_
+                                else as.integer(round(stats::median(p$traps_sampled, na.rm = TRUE))),
+               bouts = length(unique(p$collectDate)),
+               plot_bouts = nrow(p),
+               trapnights_all = tn_all, trapnights = tn,
+               long_bouts = sum(p$long), long_share = if (tn_all > 0) tn_long / tn_all else 0,
+               max_days_per_trap = suppressWarnings(max(p$days_per_trap, na.rm = TRUE)),
+               individuals = ind,
+               cpn = if (tn > 0) 100 * ind / tn else NA_real_,
+               stringsAsFactors = FALSE)
+  })
+  out <- do.call(rbind, rows)
+  out$max_days_per_trap[!is.finite(out$max_days_per_trap)] <- NA_real_
+  out$unavailable <- out$long_share > LONG_SHARE_UNAVAILABLE
+  floor_tn <- THIN_EFFORT_SHARE * stats::median(out$trapnights)
+  out$floor_trapnights <- floor_tn
+  out$thin <- out$unavailable | out$trapnights < floor_tn
+  out$reason <- ifelse(out$unavailable,
+    sprintf("%.0f%% of trap-nights came from traps left open more than %d days", 100 * out$long_share, LONG_DEPLOYMENT_DAYS),
+    ifelse(out$thin,
+      sprintf("%s trap-nights, under half this site's median year (%s)",
+              formatC(round(out$trapnights), format = "d", big.mark = ","),
+              formatC(round(2 * floor_tn), format = "d", big.mark = ",")),
+      NA_character_))
+  tibble::as_tibble(out)
+}
+
+# The 2023 plot subset (scripts/precompute.R stores it per site). Over 2017 to
+# 2022, the rate on the plots NEON kept for 2023 divided by the rate on every
+# plot sampled. 1 means the kept plots were typical; 0.53 means they caught about
+# half the site's rate, so the 2023 value reads low for that reason alone.
+kept_plot_ratio <- function(d, years = 2017:2022, kept_year = 2023L) {
+  pb <- beetle_rate_plot_bouts(d)
+  if (is.null(pb) || !nrow(pb)) return(NA_real_)
+  kept <- unique(pb$plotID[pb$year == kept_year])
+  base <- pb[pb$year %in% years, , drop = FALSE]
+  if (!length(kept) || !nrow(base) || !any(base$plotID %in% kept)) return(NA_real_)
+  elig <- beetle_effort_eligible_catches(d)
+  if (is.null(elig)) elig <- d[0, , drop = FALSE]
+  ey <- as.integer(format(as.Date(substr(as.character(elig$collectDate), 1, 10)), "%Y"))
+  eb <- elig[ey %in% years, , drop = FALSE]
+  rate <- function(plots) {
+    tn <- sum(base$trapnights[base$plotID %in% plots])
+    if (tn <= 0) return(NA_real_)
+    100 * sum(eb$individualCount[eb$plotID %in% plots], na.rm = TRUE) / tn
+  }
+  r_all <- rate(unique(base$plotID)); r_kept <- rate(kept)
+  if (!is.finite(r_all) || r_all <= 0 || !is.finite(r_kept)) return(NA_real_)
+  structure(r_kept / r_all, n_kept = length(kept))
+}
+KEPT_RATIO_BAND <- c(0.8, 1.25)   # outside this band the 2023 note appears
 
 # Normalise a raw/bundled beetle table into the columns the app leans on.
 clean_beetle <- function(d) {
@@ -211,10 +374,11 @@ clean_beetle <- function(d) {
 }
 
 # Per-species totals for the loaded site/window, most abundant first. `cpn` is
-# catch per 100 trap-nights so sites/windows with different effort compare.
+# catch per 100 trap-nights so sites/windows with different effort compare
+# (long deployments left out of both parts; `individuals` keeps every beetle).
 community_table <- function(d) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
-  tn <- effort_trapnights(d)
+  tn <- rate_trapnights(d)
   catches <- beetle_catches(d)
   if (is.null(catches) || !nrow(catches)) return(NULL)
   out <- catches %>%
@@ -278,15 +442,18 @@ effort_trapnights <- function(d) {
 # One precomputed site_index row (global.R build_national_index()). A
 # sampled-zero site (effort rows, no carabid catch) has no community table: it
 # gets richness 0, individuals 0, no dominant species, and its years still come
-# from the effort rows. `trapnights` and `cpn` use the app helpers (unique effort
-# anchors; eligible catch only) and are checked independently by
-# scripts/verify_bundle.R.
+# from the effort rows. `trapnights` counts every unique effort anchor;
+# `trapnights_rate` and `cpn` leave long deployments out (eligible catch only).
+# All three are checked independently by scripts/verify_bundle.R. `kept_ratio`
+# is the 2023 kept-plot ratio (kept_plot_ratio()) over `kept_plots` plots.
 site_index_row <- function(d, site, meta = NULL) {
   ct <- community_table(d)
   sp <- if (is.null(ct)) NULL else ct[ct$species_level %in% TRUE, , drop = FALSE]   # richness = species only
-  tn <- effort_trapnights(d)
+  tn_all <- effort_trapnights(d)
+  tn <- rate_trapnights(d)
   elig <- beetle_effort_eligible_catches(d)
   elig_n <- if (is.null(elig) || !nrow(elig)) 0 else sum(elig$individualCount, na.rm = TRUE)
+  kr <- kept_plot_ratio(d)
   has_meta <- !is.null(meta) && nrow(meta) > 0
   tibble::tibble(
     site = site,
@@ -297,8 +464,11 @@ site_index_row <- function(d, site, meta = NULL) {
     richness = if (is.null(sp)) 0L else nrow(sp),
     individuals = if (is.null(ct)) 0 else sum(ct$individuals),
     individuals_species = if (is.null(sp)) 0 else sum(sp$individuals, na.rm = TRUE),
-    trapnights = tn,
+    trapnights = tn_all,
+    trapnights_rate = tn,
     cpn = if (is.finite(tn) && tn > 0) 100 * elig_n / tn else NA_real_,
+    kept_ratio = as.numeric(kr),
+    kept_plots = as.integer(attr(kr, "n_kept") %||% NA_integer_),
     # Years sampled: count years with sampled effort rows when the bundle has
     # them (zero-catch years still count as sampled), else years with catch.
     years = {
@@ -356,6 +526,17 @@ rarefaction_curve <- function(counts, step = NULL) {
   tibble::tibble(n = ns, richness = es, lo = pmax(0, es - sd), hi = es + sd)
 }
 
+# E[S_n] at one sample size: the formula rarefaction_curve() draws, so the Atlas
+# feed and the Diversity tab cannot disagree. NA below n individuals.
+rarefied_richness <- function(counts, n = 50) {
+  Ni <- counts[!is.na(counts) & counts > 0]
+  N <- sum(Ni)
+  if (!length(Ni) || N < n) return(NA_real_)
+  pa <- exp(lchoose(N - Ni, n) - lchoose(N, n))
+  pa[!is.finite(pa)] <- 0
+  sum(1 - pa)
+}
+
 # ---- species accumulation across bouts (sample-based) ---------------------
 # As sampled plot-bouts accumulate, how many species have been seen? A
 # flattening curve means the site's beetle fauna is well sampled. Averaged over
@@ -391,11 +572,13 @@ accumulation_by_bout <- function(d, perms = 50) {
 
 # ---- seasonality ----------------------------------------------------------
 # Mean catch-per-100-trap-night by calendar month — the activity-density
-# curve. Optionally per species (top `top_n` by total abundance).
+# curve. Optionally per species (top `top_n` by total abundance). Long
+# deployments are left out, so a trap open for months cannot drop its whole
+# effort into its collection month.
 seasonality <- function(d, by_species = FALSE, top_n = 6) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
-  eff <- unique(d[, c("plotID", "collectDate", "trapnights")])
-  eff$mon <- as.integer(format(as.Date(eff$collectDate), "%m"))
+  eff <- beetle_rate_plot_bouts(d)
+  if (is.null(eff) || !nrow(eff)) return(NULL)
   mon_eff <- stats::aggregate(trapnights ~ mon, eff, sum)
   eligible <- beetle_effort_eligible_catches(d)
   if (!by_species) {
@@ -433,8 +616,7 @@ seasonality <- function(d, by_species = FALSE, top_n = 6) {
 phenology_matrix <- function(d, top = 10) {
   if (is.null(d) || !nrow(d)) return(NULL)
   sp_d <- species_only(beetle_effort_eligible_catches(d)); if (!nrow(sp_d)) return(NULL)
-  eff <- unique(d[, c("plotID", "collectDate", "trapnights")])
-  eff$mon <- as.integer(format(as.Date(eff$collectDate), "%m"))
+  eff <- beetle_rate_plot_bouts(d); if (is.null(eff) || !nrow(eff)) return(NULL)
   mon_tn <- tapply(eff$trapnights, eff$mon, sum, na.rm = TRUE)   # named vector, month -> trap-nights
   tops <- names(sort(tapply(sp_d$individualCount, sp_d$scientificName, sum),
                      decreasing = TRUE))[seq_len(min(top, length(unique(sp_d$scientificName))))]
@@ -461,7 +643,9 @@ phenology_matrix <- function(d, top = 10) {
 occupancy_table <- function(d, min_samples = 6) {
   if (is.null(d) || !nrow(d)) return(NULL)
   sp_d <- species_only(beetle_effort_eligible_catches(d)); if (!nrow(sp_d)) return(NULL)
-  opp <- if (effort_opportunity_complete(d)) beetle_effort_rows(d) else d
+  # Long deployments leave the denominator as their catch leaves the numerator.
+  opp <- if (effort_opportunity_complete(d)) beetle_rate_plot_bouts(d) else d
+  if (is.null(opp) || !nrow(opp)) return(NULL)
   n_samp <- nrow(unique(opp[, c("siteID", "plotID", "collectDate"), drop = FALSE]))
   if (n_samp < min_samples) return(NULL)
   occ <- sp_d %>%
@@ -495,50 +679,77 @@ rank_abundance <- function(d) {
 # "are the beetles disappearing?" view — NEON's standardized long records are
 # exactly the kind of series the global insect-decline literature is built on.
 # Falls back to raw counts when a bundle carries no effort data.
-annual_trend <- function(d) {
+#
+# Effort: long deployments (LONG_DEPLOYMENT_DAYS) leave the yearly rate. A year
+# whose trap-nights were mostly long deployments is `unavailable`: it keeps a row
+# (the chart bands it) but no value. A `thin` year keeps its value and is drawn
+# grey; thin and unavailable years are left out of every fit below, and
+# attr "years_fit" lists the years that count. `sy` is the site's full-record
+# beetle_site_years() table, so the flags do not move with the date window; with
+# no `sy` the flags come from `d` itself (the same table for the full record).
+annual_trend <- function(d, sy = NULL) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
   catches <- beetle_catches(d)
   eligible <- beetle_effort_eligible_catches(d)
-  eff_source <- if (effort_opportunity_complete(d)) beetle_effort_rows(d) else d
-  eff <- unique(eff_source[, c("siteID", "plotID", "collectDate", "trapnights"), drop = FALSE])
-  eff$year <- as.integer(format(as.Date(eff$collectDate), "%Y"))
-  te <- stats::aggregate(list(trapnights = eff$trapnights), list(year = eff$year),
-                         function(x) sum(x, na.rm = TRUE))
-  has_eff <- sum(te$trapnights, na.rm = TRUE) > 0
-  cap_source <- if (has_eff) eligible else catches
-  if (is.null(cap_source) || !nrow(cap_source)) {
-    cap <- data.frame(year = integer(0), individuals = numeric(0))
+  pb <- beetle_plot_bouts(d)
+  has_eff <- !is.null(pb) && nrow(pb) > 0 && sum(pb$trapnights) > 0
+  year_of <- function(x) if ("year" %in% names(x)) x$year else
+    as.integer(format(as.Date(substr(as.character(x$collectDate), 1, 10)), "%Y"))
+  if (has_eff) {
+    yrs <- sort(unique(pb$year))
+    rate_pb <- pb[!pb$long, , drop = FALSE]
+    tn_all <- tapply(pb$trapnights, pb$year, sum)
+    tn_rate <- if (nrow(rate_pb)) tapply(rate_pb$trapnights, rate_pb$year, sum) else numeric(0)
+    m <- data.frame(year = yrs,
+                    trapnights = as.numeric(tn_rate[as.character(yrs)]),
+                    trapnights_all = as.numeric(tn_all[as.character(yrs)]))
+    m$trapnights[is.na(m$trapnights)] <- 0
+    ci <- if (!is.null(eligible) && nrow(eligible))
+      tapply(eligible$individualCount, year_of(eligible), sum, na.rm = TRUE) else numeric(0)
+    m$individuals <- as.numeric(ci[as.character(yrs)])
   } else {
-    cap_year <- if ("year" %in% names(cap_source)) cap_source$year else
-      as.integer(format(as.Date(cap_source$collectDate), "%Y"))
-    cap <- stats::aggregate(list(individuals = cap_source$individualCount),
-                            list(year = cap_year), sum, na.rm = TRUE)
+    if (is.null(catches) || !nrow(catches)) return(NULL)
+    ci <- tapply(catches$individualCount, year_of(catches), sum, na.rm = TRUE)
+    m <- data.frame(year = as.integer(names(ci)), trapnights = NA_real_,
+                    trapnights_all = NA_real_, individuals = as.numeric(ci))
   }
-  m <- if (has_eff) merge(te, cap, by = "year", all.x = TRUE) else cap
-  if (!"trapnights" %in% names(m)) m$trapnights <- NA_real_
   m$individuals[is.na(m$individuals)] <- 0
   m <- m[order(m$year), , drop = FALSE]
   m$cpn <- if (has_eff) ifelse(m$trapnights > 0, 100 * m$individuals / m$trapnights, NA_real_) else NA_real_
+  if (is.null(sy) && has_eff) sy <- tryCatch(beetle_site_years(d), error = function(e) NULL)
+  i <- if (!is.null(sy) && nrow(sy)) match(m$year, sy$year) else rep(NA_integer_, nrow(m))
+  m$unavailable <- has_eff & (if (is.null(sy)) FALSE else sy$unavailable[i] %in% TRUE)
+  m$thin <- has_eff & (if (is.null(sy)) FALSE else sy$thin[i] %in% TRUE)
+  m$thin_reason <- if (is.null(sy) || !has_eff) NA_character_ else sy$reason[i]
+  m$cpn[m$unavailable] <- NA_real_
   m$metric <- if (has_eff) m$cpn else as.numeric(m$individuals)
-  m <- m[is.finite(m$metric), , drop = FALSE]
-  if (nrow(m) < 2) return(NULL)
-  out <- tibble::as_tibble(m[, c("year", "individuals", "trapnights", "cpn", "metric")])
+  m <- m[is.finite(m$metric) | m$unavailable, , drop = FALSE]
+  if (sum(is.finite(m$metric)) < 2) return(NULL)
+  out <- tibble::as_tibble(m[, c("year", "individuals", "trapnights", "cpn", "metric",
+                                 "trapnights_all", "thin", "unavailable", "thin_reason")])
   attr(out, "metric_kind") <- if (has_eff) "cpn" else "count"
-  fit <- tryCatch(stats::lm(metric ~ year, data = m), error = function(e) NULL)
-  if (!is.null(fit) && nrow(m) >= 3) {
+  fit_ok <- is.finite(out$metric) & !out$thin
+  mf <- as.data.frame(out[fit_ok, c("year", "metric"), drop = FALSE])
+  attr(out, "years_fit") <- as.integer(mf$year)
+  attr(out, "n_fit") <- nrow(mf)
+  attr(out, "years_thin") <- sort(as.integer(out$year[out$thin & !out$unavailable]))
+  attr(out, "years_unavailable") <- sort(as.integer(out$year[out$unavailable]))
+  fit <- if (nrow(mf) >= 2) tryCatch(stats::lm(metric ~ year, data = mf), error = function(e) NULL) else NULL
+  if (!is.null(fit) && nrow(mf) >= 3) {
     co <- summary(fit)$coefficients
     if ("year" %in% rownames(co)) {
-      mu <- mean(m$metric, na.rm = TRUE)
+      mu <- mean(mf$metric, na.rm = TRUE)
       attr(out, "slope") <- co["year", "Estimate"]
       attr(out, "p") <- co["year", "Pr(>|t|)"]
       attr(out, "pct_per_yr") <- if (is.finite(mu) && mu > 0) 100 * co["year", "Estimate"] / mu else NA_real_
-      attr(out, "pred") <- stats::predict(fit)
+      attr(out, "pred") <- as.numeric(stats::predict(fit, newdata = data.frame(year = out$year)))
     }
   }
   # 2023 design break: NEON cut beetle plots from 10 to 6 per site in 2023, so a
   # trend is only "statistically clear" if it also holds without that year. Refit
   # without 2023 (when at least 3 years remain) and expose it as separate attrs;
   # the plotted series and the attrs above are unchanged.
+  m <- mf
   if (2023L %in% m$year) {
     m_ex <- m[m$year != 2023L, , drop = FALSE]
     attr(out, "n_ex2023") <- nrow(m_ex)
@@ -568,14 +779,13 @@ annual_trend <- function(d) {
   attr(out, "years_partial") <- integer(0)
   # When 2023 is in the series the season check also leaves 2023 out, so both
   # exclusions apply together: full-season years other than 2023.
-  if (2023L %in% out$year) {
+  if (2023L %in% m$year) {
     attr(out, "slope_core_ex2023") <- NA_real_
     attr(out, "p_core_ex2023") <- NA_real_
     attr(out, "n_core_ex2023") <- 0L
   }
   if (has_eff) {
-    em <- eff[is.finite(eff$trapnights) & eff$trapnights > 0 & !is.na(eff$year), , drop = FALSE]
-    em$mon <- as.integer(format(as.Date(em$collectDate), "%m"))
+    em <- rate_pb[!is.na(rate_pb$year), , drop = FALSE]
     if (nrow(em)) {
       mt <- stats::aggregate(list(trapnights = em$trapnights),
                              list(year = em$year, mon = em$mon), sum)
@@ -599,9 +809,11 @@ annual_trend <- function(d) {
           out$cpn_core[i] <- if (nrow(yi)) mean(yi$cpn) else NA_real_
           out$partial[i] <- !all(core %in% yi$mon)
         }
-        full <- out[out$partial %in% FALSE & is.finite(out$cpn_core), , drop = FALSE]
+        # An unavailable year has no rate to judge; thin years are already out.
+        out$partial[out$unavailable] <- NA
+        full <- out[out$partial %in% FALSE & is.finite(out$cpn_core) & fit_ok, , drop = FALSE]
         attr(out, "n_core") <- nrow(full)
-        attr(out, "years_partial") <- sort(as.integer(out$year[out$partial %in% TRUE]))
+        attr(out, "years_partial") <- sort(as.integer(out$year[out$partial %in% TRUE & fit_ok]))
         if (nrow(full) >= 3) {
           fit_c <- tryCatch(stats::lm(cpn_core ~ year, data = full), error = function(e) NULL)
           co_c <- if (!is.null(fit_c)) suppressWarnings(summary(fit_c))$coefficients else NULL
@@ -610,7 +822,7 @@ annual_trend <- function(d) {
             attr(out, "p_core") <- co_c["year", "Pr(>|t|)"]
           }
         }
-        if (2023L %in% out$year) {
+        if (2023L %in% m$year) {
           full_ex <- full[full$year != 2023L, , drop = FALSE]
           attr(out, "n_core_ex2023") <- nrow(full_ex)
           if (nrow(full_ex) >= 3) {
@@ -644,17 +856,22 @@ fmt_p <- function(p, digits = 3) {
 }
 
 trend_call <- function(t) {
-  n <- if (is.null(t)) 0L else nrow(t)
+  # The years the fit used: thin and unavailable years are drawn but not counted.
+  fy <- if (is.null(t)) integer(0) else if (!is.null(attr(t, "years_fit")))
+    as.integer(attr(t, "years_fit")) else as.integer(t$year)
+  n <- length(fy)
   num <- function(a) { v <- if (is.null(t)) NULL else attr(t, a)
     if (is.null(v) || !length(v)) NA_real_ else suppressWarnings(as.numeric(v[1])) }
   slope <- num("slope"); p <- num("p"); pct <- num("pct_per_yr")
   slope_ex <- num("slope_ex2023"); p_ex <- num("p_ex2023")
   n_ex <- num("n_ex2023"); n_ex <- if (is.finite(n_ex)) as.integer(n_ex) else NA_integer_
-  has2023 <- !is.null(t) && "year" %in% names(t) && 2023L %in% as.integer(t$year)
+  has2023 <- 2023L %in% fy
   sig_all <- is.finite(p) && p < 0.05
   out <- list(n = n, kind = "fit", slope = slope, p = p, pct = pct, has2023 = has2023,
               sig_all = sig_all, clear = NA, rests_on_2023 = NA, masked_by_2023 = NA,
-              p_ex2023 = p_ex, slope_ex2023 = slope_ex, n_ex2023 = n_ex)
+              p_ex2023 = p_ex, slope_ex2023 = slope_ex, n_ex2023 = n_ex,
+              years_thin = sort(c(as.integer(if (is.null(t)) NULL else attr(t, "years_thin")),
+                                  as.integer(if (is.null(t)) NULL else attr(t, "years_unavailable")))))
   slope_core <- num("slope_core"); p_core <- num("p_core")
   n_core <- num("n_core"); n_core <- if (is.finite(n_core)) as.integer(n_core) else 0L
   yp <- if (is.null(t)) NULL else attr(t, "years_partial")
@@ -733,6 +950,19 @@ trend_partial_note <- function(tc) {
   yrs <- if (length(yp) > 3) paste(paste(yp[1:3], collapse = ", "), "and others")
          else paste(yp, collapse = ", ")
   sprintf("Years with a partial season (here: %s) are left out of the season check.", yrs)
+}
+
+# "Years with too little comparable trapping (here: 2020) are shown in grey and
+# left out of the fit." Thin and unavailable years (beetle_site_years()); NULL
+# when every year counts. Shared by the in-app verdict and the PDF (which has
+# no chart, so `grey = FALSE` drops the colour).
+trend_thin_note <- function(tc, grey = TRUE) {
+  yt <- sort(unique(as.integer(tc$years_thin)))
+  if (!length(yt)) return(NULL)
+  yrs <- if (length(yt) > 3) paste(paste(yt[1:3], collapse = ", "), "and others")
+         else paste(yt, collapse = ", ")
+  sprintf("Years with too little comparable trapping (here: %s) are %sleft out of the fit.",
+          yrs, if (grey) "shown in grey and " else "")
 }
 
 # Stable species -> color map so a species is the same color everywhere.
@@ -856,6 +1086,8 @@ beetle_export_codebook <- function() {
     "effort_status",          "string",   "",                              "Whether field effort was resolved from a valid collected sample or is missing.",
     "traps_sampled",          "integer",  "traps",                         "Distinct collected trapID records contributing to this plot x bout effort value.",
     "effort_records",         "integer",  "records",                       "Deduplicated physical field-opportunity records contributing to this plot x bout.",
+    "days_per_trap",          "numeric",  "days",                          "Mean days each trap stayed open in this plot x bout: trapnights / traps_sampled. The median plot x bout in the bundle ran 14 days.",
+    "long_deployment",        "boolean",  "TRUE/FALSE",                    "TRUE when days_per_trap is above 21. Such a plot x bout is left out of every rate (its catch and its trap-nights) and counts only in raw totals.",
     "taxonID",                "string",   "",                              "NEON taxon code for the identification.",
     "scientificName",         "string",   "",                              "Scientific name - expert-taxonomist call where available, otherwise parataxonomist; may be a genus or family for unresolved IDs. Species and subspecies names are collapsed to the binomial with subgenus tags removed.",
     "scientificName_verbatim","string",   "",                              "scientificName exactly as NEON published it, before the subspecies and subgenus merge.",
@@ -863,7 +1095,7 @@ beetle_export_codebook <- function() {
     "species_level",          "boolean",  "TRUE/FALSE",                    "TRUE when resolved to species. Subspecies are merged into their species; a species-group call counts only when no member species was caught at the site. Richness, diversity, ordination and indicator metrics use TRUE rows only; total abundance uses all rows.",
     "individualCount",        "integer",  "individuals",                   "Number of individuals on a catch row; zero on an effort anchor and not itself a taxon observation.",
     "trapnights",             "numeric",  "trap-nights",                   "Opportunity-complete plot x bout effort: sum of trappingDays over distinct collected trapID records.",
-    "cpn_per_100_trapnights", "numeric",  "individuals / 100 trap-nights", "On catch rows, effort-normalised contribution = 100 x individualCount / trapnights. Empty on effort anchors or missing effort.",
+    "cpn_per_100_trapnights", "numeric",  "individuals / 100 trap-nights", "On catch rows, effort-normalised contribution = 100 x individualCount / trapnights. Empty on effort anchors, missing effort and long deployments.",
     "source",                 "string",   "",                              "'neon' = real NEON records; 'demo' = illustrative sample data."
   )
 }
@@ -936,11 +1168,17 @@ beetle_env_codebook <- function(env_df) {
 beetle_qc <- function(d) {
   out <- list(flags = list(), sets = list())
   if (is.null(d) || !nrow(d)) return(out)
+  pb_all <- tryCatch(beetle_plot_bouts(d), error = function(e) NULL)
+  sy_all <- tryCatch(beetle_site_years(d), error = function(e) NULL)
+  d_all <- d
   d <- beetle_catches(d)
-  if (is.null(d) || !nrow(d)) return(out)
+  if (is.null(d) || !nrow(d)) {
+    out <- .qc_long_deployments(out, pb_all, sy_all, d_all)
+    return(out)
+  }
   cols <- intersect(c("siteID", "plotID", "collectDate", "year", "taxonID",
                       "scientificName", "taxonRank", "species_level",
-                      "individualCount", "trapnights"), names(d))
+                      "individualCount", "trapnights", "traps_sampled"), names(d))
   tidy <- function(rows, label) {
     rows <- rows[!is.na(rows)]; if (!length(rows)) return(NULL)
     x <- d[rows, cols, drop = FALSE]; if (!nrow(x)) return(NULL); x$flag <- label; x
@@ -1022,6 +1260,8 @@ beetle_qc <- function(d) {
           sprintf("%d of the named species were each caught as a single individual. A long singleton tail is the normal fingerprint of an under-sampled community: richness here is a minimum, and more trapping would likely turn up more species. It is not a data error, just a note on how to read the richness number.", length(singles)))
   }
 
+  out <- .qc_long_deployments(out, pb_all, sy_all, d_all)
+
   # rank the flags high -> warn -> info for display
   if (length(out$flags)) {
     ord <- order(match(vapply(out$flags, function(f) f$level, ""), c("high", "warn", "info")))
@@ -1030,10 +1270,50 @@ beetle_qc <- function(d) {
   out
 }
 
-# Full QC report: every flagged row across all flags, bound into one frame.
+# Long deployments (WARN when a year loses its rate, else INFO): plot-bouts whose
+# traps stayed open more than LONG_DEPLOYMENT_DAYS days on average. They are left
+# out of every rate, so this flag lists them rather than warning about a number.
+# The rows are the plot-bouts themselves (zero-catch ones included), with the
+# days per trap and the beetles they caught.
+.qc_long_deployments <- function(out, pb, sy, d) {
+  if (is.null(pb) || !any(pb$long)) return(out)
+  lp <- pb[pb$long, , drop = FALSE]
+  lp <- lp[order(lp$collectDate, lp$plotID), , drop = FALSE]
+  catches <- beetle_catches(d)
+  caught <- if (!is.null(catches) && nrow(catches))
+    tapply(catches$individualCount, .plot_bout_key(catches), sum, na.rm = TRUE) else numeric(0)
+  n_caught <- as.numeric(caught[.plot_bout_key(lp)]); n_caught[is.na(n_caught)] <- 0
+  normal <- pb$days_per_trap[!pb$long]
+  med <- if (length(normal) && any(is.finite(normal))) stats::median(normal, na.rm = TRUE) else NA_real_
+  lost <- if (!is.null(sy)) sy$year[sy$unavailable %in% TRUE] else integer(0)
+  title <- sprintf("%d plot-bout%s left open more than %d days", nrow(lp),
+                   if (nrow(lp) == 1) "" else "s", LONG_DEPLOYMENT_DAYS)
+  detail <- paste0(
+    sprintf("Traps in these plot-bouts stayed open %.0f to %.0f days on average%s. ",
+            min(lp$days_per_trap), max(lp$days_per_trap),
+            if (is.finite(med)) sprintf(" (the usual bout here ran %.0f)", med) else ""),
+    "Catch from them does not compare with a normal bout, so their beetles and trap-nights are left out of every rate and kept in the raw totals.",
+    if (length(lost)) sprintf(" In %s most trap-nights came from such traps, so %s no comparable rate.",
+                              paste(lost, collapse = " and "),
+                              if (length(lost) == 1) "that year has" else "those years have") else "")
+  out$flags[[length(out$flags) + 1L]] <- list(level = if (length(lost)) "warn" else "info",
+    title = title, key = "longdeploy", n = nrow(lp), detail = detail)
+  out$sets[["longdeploy"]] <- data.frame(
+    siteID = lp$siteID, plotID = lp$plotID, collectDate = lp$collectDate, year = lp$year,
+    traps_sampled = lp$traps_sampled, trapnights = lp$trapnights,
+    days_per_trap = round(lp$days_per_trap, 1), individualCount = n_caught,
+    flag = title, stringsAsFactors = FALSE)
+  out
+}
+
+# Full QC report: every flagged row across all flags, bound into one frame. The
+# long-deployment set carries plot-bout columns the catch sets do not, so bind
+# by name and leave the gaps empty.
 beetle_qc_report <- function(d) {
   q <- beetle_qc(d); if (!length(q$sets)) return(NULL)
-  do.call(rbind, c(q$sets, list(make.row.names = FALSE)))
+  sets <- lapply(q$sets, function(s) { s <- as.data.frame(s, stringsAsFactors = FALSE)
+    s$collectDate <- as.character(s$collectDate); s })
+  as.data.frame(dplyr::bind_rows(sets), stringsAsFactors = FALSE)
 }
 
 # ---------------------------------------------------------------------------
@@ -1313,9 +1593,25 @@ assemble_beetles <- function(raw) {
 # communities sit close together. Samples from the same biome cluster — the
 # classic carabid biogeography picture — without needing the vegan package.
 # ---------------------------------------------------------------------------
-bray_ordination <- function(d, min_total = 3, min_samples = 4) {
+# Site-years ("SITE|YEAR") whose trap-nights came mostly from long deployments.
+.unavailable_site_years <- function(pb) {
+  if (is.null(pb) || !nrow(pb)) return(character(0))
+  key <- paste(pb$siteID, pb$year, sep = "|")
+  share <- tapply(pb$trapnights * pb$long, key, sum) / tapply(pb$trapnights, key, sum)
+  names(share)[share > LONG_SHARE_UNAVAILABLE]
+}
+
+# The site x year community matrix the ordination reads: rows "SITE|YEAR",
+# columns species. Effort: each row is catch per 100 trap-nights, so a year
+# with fewer plots or bouts (2023 ran 6 plots, not 10) is not read as a change
+# in composition. Long deployments are left out and so are the site-years they
+# make unavailable. Legacy bundles with no effort rows stay on raw counts
+# (attr "per_tn" says which). `min_total` is a floor on beetles caught.
+community_matrix <- function(d, min_total = 3) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
-  d <- species_only(d)              # community structure on named species only
+  pb_all <- beetle_plot_bouts(d)
+  per_tn <- effort_opportunity_complete(d) && !is.null(pb_all) && nrow(pb_all) > 0
+  d <- species_only(if (per_tn) beetle_effort_eligible_catches(d) else d)   # named species only
   d <- d[!is.na(d$scientificName) & !is.na(d$individualCount), , drop = FALSE]
   if (!nrow(d)) return(NULL)
   # one community per site x year — the cross-site biogeography unit. Aggregating
@@ -1327,15 +1623,33 @@ bray_ordination <- function(d, min_total = 3, min_samples = 4) {
   tab <- stats::xtabs(individualCount ~ sample + scientificName, data = agg)
   mat <- matrix(as.numeric(tab), nrow = nrow(tab),
                 dimnames = list(rownames(tab), colnames(tab)))
-  mat <- mat[rowSums(mat) >= min_total, , drop = FALSE]
-  if (nrow(mat) < min_samples) return(NULL)
-  # Vectorized Bray-Curtis: the numerator sum|x_i - x_j| is the Manhattan distance
-  # (computed at C level by dist()), and the denominator sum(x_i + x_j) is
-  # rowSum_i + rowSum_j. Replaces an O(n^2) interpreted R double-loop that
-  # dominated startup.
+  mat <- mat[rowSums(mat) >= min_total, , drop = FALSE]   # floor on beetles caught
+  if (per_tn) {
+    rate_pb <- pb_all[!pb_all$long, , drop = FALSE]
+    tn <- tapply(rate_pb$trapnights, paste(rate_pb$siteID, rate_pb$year, sep = "|"), sum)
+    keep <- rownames(mat) %in% names(tn) & !(rownames(mat) %in% .unavailable_site_years(pb_all))
+    mat <- mat[keep, , drop = FALSE]
+    mat <- 100 * mat / as.numeric(tn[rownames(mat)])
+  }
+  attr(mat, "per_tn") <- per_tn
+  mat
+}
+
+# Vectorized Bray-Curtis: the numerator sum|x_i - x_j| is the Manhattan distance
+# (computed at C level by dist()), and the denominator sum(x_i + x_j) is
+# rowSum_i + rowSum_j. Replaces an O(n^2) interpreted R double-loop that
+# dominated startup.
+bray_curtis <- function(mat) {
   rs <- rowSums(mat)
   D <- as.matrix(stats::dist(mat, method = "manhattan")) / outer(rs, rs, "+")
   D[!is.finite(D)] <- 0; diag(D) <- 0
+  D
+}
+
+bray_ordination <- function(d, min_total = 3, min_samples = 4) {
+  mat <- community_matrix(d, min_total)
+  if (is.null(mat) || nrow(mat) < min_samples) return(NULL)
+  D <- bray_curtis(mat)
   fit <- tryCatch(stats::cmdscale(stats::as.dist(D), k = 2, eig = TRUE),
                   error = function(e) NULL)
   if (is.null(fit)) return(NULL)
@@ -1348,11 +1662,23 @@ bray_ordination <- function(d, min_total = 3, min_samples = 4) {
 }
 
 # Per-species, per-site abundance — powers the "range map" species picker.
+# `individualCount` is every beetle caught; `cpn` is catch per 100 trap-nights
+# (eligible catch over the site's rate trap-nights, `trapnights`), which sizes
+# the range-map dots so a site sampled for more years does not draw bigger.
 species_site_table <- function(d) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
-  d <- species_only(d)              # range maps name species, not genera
-  if (is.null(d) || !nrow(d)) return(NULL)
-  tibble::as_tibble(stats::aggregate(individualCount ~ scientificName + siteID, d, sum))
+  sp <- species_only(d)             # range maps name species, not genera
+  if (is.null(sp) || !nrow(sp)) return(NULL)
+  out <- stats::aggregate(individualCount ~ scientificName + siteID, sp, sum)
+  pb <- beetle_rate_plot_bouts(d)
+  elig <- species_only(beetle_effort_eligible_catches(d))
+  tn <- if (!is.null(pb) && nrow(pb)) tapply(pb$trapnights, pb$siteID, sum) else numeric(0)
+  ek <- if (!is.null(elig) && nrow(elig))
+    tapply(elig$individualCount, paste(elig$scientificName, elig$siteID, sep = "|"), sum, na.rm = TRUE) else numeric(0)
+  num <- as.numeric(ek[paste(out$scientificName, out$siteID, sep = "|")]); num[is.na(num)] <- 0
+  out$trapnights <- as.numeric(tn[out$siteID])
+  out$cpn <- ifelse(is.finite(out$trapnights) & out$trapnights > 0, 100 * num / out$trapnights, NA_real_)
+  tibble::as_tibble(out)
 }
 
 # ---------------------------------------------------------------------------
@@ -1362,31 +1688,70 @@ species_site_table <- function(d) {
 #   B (fidelity)    = the share of that site's samples where it actually shows up
 # A species scores high only when it is both abundant in, AND consistently found
 # at, one site — i.e. a genuine signature of that place. Samples are plot x year.
-# ---------------------------------------------------------------------------
+#
+# Effort: a sample is every sampled plot-year (zero-catch ones too, from the
+# effort rows), with long deployments left out. A uses each sample's catch per
+# 100 trap-nights, so a plot visited 17 times does not outweigh one visited 4
+# times. B counts only plot-years with at least IV_MIN_BOUTS collections, since
+# a plot visited twice has little chance to show a species; a site with no such
+# plot-year cannot be an indicator site, and a species whose indicator site
+# would depend on such a site is left out (see below). Legacy bundles keep the
+# raw-count form.
+IV_MIN_BOUTS <- 5L
 indicator_species <- function(d, min_total = 5) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
-  d <- species_only(d)              # indicators must be actual species
+  pb <- beetle_rate_plot_bouts(d)
+  per_tn <- effort_opportunity_complete(d) && !is.null(pb) && nrow(pb) > 0
+  raw <- species_only(d)            # indicators must be actual species
+  raw <- raw[!is.na(raw$scientificName) & !is.na(raw$individualCount), , drop = FALSE]
+  if (!nrow(raw)) return(NULL)
+  tot <- tapply(raw$individualCount, raw$scientificName, sum)
+  d <- if (per_tn) species_only(beetle_effort_eligible_catches(d)) else raw
   d <- d[!is.na(d$scientificName) & !is.na(d$individualCount), , drop = FALSE]
   if (!nrow(d)) return(NULL)
   d$sample <- paste(d$siteID, d$plotID, d$year, sep = "|")
-  n_per_site <- table(unique(d[, c("sample", "siteID")])$siteID)
+  if (per_tn) {
+    pb$sample <- paste(pb$siteID, pb$plotID, pb$year, sep = "|")
+    samp_tn <- tapply(pb$trapnights, pb$sample, sum)
+    samp_bouts <- tapply(as.character(pb$collectDate), pb$sample, function(x) length(unique(x)))
+    samp_site <- tapply(pb$siteID, pb$sample, function(x) x[1])
+    d <- d[d$sample %in% names(samp_tn), , drop = FALSE]
+  } else {
+    samp_site <- tapply(d$siteID, d$sample, function(x) x[1])
+    samp_tn <- stats::setNames(rep(100, length(samp_site)), names(samp_site))  # raw counts
+    samp_bouts <- stats::setNames(rep(IV_MIN_BOUTS, length(samp_site)), names(samp_site))
+  }
+  n_per_site <- table(samp_site)
+  n_fid_site <- table(factor(samp_site[samp_bouts >= IV_MIN_BOUTS], levels = names(n_per_site)))
   sites <- names(n_per_site)
   if (length(sites) < 2) return(NULL)
   ab <- stats::aggregate(individualCount ~ sample + scientificName + siteID, d, sum)
-  tot <- tapply(ab$individualCount, ab$scientificName, sum)
+  ab$rate <- 100 * ab$individualCount / as.numeric(samp_tn[ab$sample])
+  ab$fid_ok <- as.numeric(samp_bouts[ab$sample]) >= IV_MIN_BOUTS
   keep <- names(tot)[tot >= min_total]
   ab <- ab[ab$scientificName %in% keep, , drop = FALSE]
   if (!nrow(ab)) return(NULL)
   rows <- lapply(unique(ab$scientificName), function(sp) {
     s <- ab[ab$scientificName == sp, , drop = FALSE]
     meanab <- vapply(sites, function(g)
-      sum(s$individualCount[s$siteID == g]) / as.numeric(n_per_site[g]), numeric(1))
+      sum(s$rate[s$siteID == g]) / as.numeric(n_per_site[g]), numeric(1))
     if (sum(meanab) <= 0) return(NULL)
     A <- meanab / sum(meanab)
-    B <- vapply(sites, function(g)
-      length(unique(s$sample[s$siteID == g & s$individualCount > 0])) /
-        as.numeric(n_per_site[g]), numeric(1))
-    iv <- A * B; g <- which.max(iv)
+    B <- vapply(sites, function(g) {
+      nf <- as.numeric(n_fid_site[g])
+      if (!is.finite(nf) || nf <= 0) return(NA_real_)
+      length(unique(s$sample[s$siteID == g & s$individualCount > 0 & s$fid_ok])) / nf
+    }, numeric(1))
+    iv <- A * B
+    if (!any(is.finite(iv))) return(NULL)
+    g <- which.max(iv)
+    # A site with no plot-year of IV_MIN_BOUTS collections (BARR, where the
+    # season allows about 3) has no fidelity, so its IndVal is unknown but at
+    # most its specificity. List the species only when its best assessed site
+    # beats every unassessed site's specificity, so the indicator site named
+    # here is right whatever the missing fidelity would be.
+    unassessed <- !is.finite(B)
+    if (any(unassessed) && max(A[unassessed]) > iv[g]) return(NULL)
     data.frame(scientificName = sp, indicator_site = sites[g],
                indval = round(100 * iv[g], 1),
                specificity = round(100 * A[g]), fidelity = round(100 * B[g]),
@@ -1423,12 +1788,13 @@ shift_env <- function(env, lag = 0) {
   if (is.null(d) || !nrow(d) || !"ym" %in% names(d)) return(NULL)
   dd <- d[!is.na(d$ym), , drop = FALSE]
   eligible <- beetle_effort_eligible_catches(dd)
-  eff_source <- if (effort_opportunity_complete(dd)) beetle_effort_rows(dd) else dd
-  if (!nrow(eff_source)) return(NULL)
+  # Same effort as every other rate: long deployments leave numerator and
+  # denominator together (eligible catch already drops their beetles).
+  eff <- beetle_rate_plot_bouts(dd)
+  if (is.null(eff) || !nrow(eff)) return(NULL)
   cap <- if (!is.null(eligible) && nrow(eligible))
     stats::aggregate(individualCount ~ ym, eligible, sum, na.rm = TRUE) else
     data.frame(ym = character(0), individualCount = numeric(0))
-  eff <- unique(eff_source[, c("siteID", "plotID", "collectDate", "ym", "trapnights")])
   eff <- stats::aggregate(trapnights ~ ym, eff, sum, na.rm = TRUE)
   m <- merge(eff, cap, by = "ym", all.x = TRUE)
   m$individualCount[is.na(m$individualCount)] <- 0
