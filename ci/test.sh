@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# This app's own tests. check.yml runs this after the packages are installed;
+# run it yourself with `bash ci/test.sh` before you push.
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+# The browser and the server must agree on message names, the cover page must
+# keep its agreed content, and the shell keeps the audited picker and boot fixes.
+node scripts/check_custom_message_handlers.mjs
+node scripts/check_cover.mjs
+node scripts/check_shell_contracts.mjs
+
+# The numbers: helper maths, and the server's deep-link restore.
+Rscript --vanilla scripts/test_helpers.R
+Rscript --vanilla scripts/test_server_restore.R
+
+# The committed precompute and search indexes must be what the committed site
+# bundles produce.
+Rscript --vanilla scripts/check_index_drift.R
+
+# Every site bundle, index and the manifest's package provenance has the shape
+# the app expects.
+Rscript --vanilla scripts/verify_bundle.R
+
+# ci/live.sh waits for the build digest from scripts/build_digest.sh, so it must
+# equal the DDL_BUILD the app computes in global.R.
+shell_digest=$(bash scripts/build_digest.sh)
+# shellcheck disable=SC2016 # R code, not shell expansions
+r_digest=$(Rscript --vanilla -e 'suppressMessages(source("global.R")); cat(DDL_BUILD)')
+echo "build_digest.sh=${shell_digest} DDL_BUILD=${r_digest}"
+if [[ -z "$shell_digest" || "$shell_digest" != "$r_digest" ]]; then
+  echo "::error title=Build digest mismatch::scripts/build_digest.sh printed '${shell_digest}' but global.R DDL_BUILD is '${r_digest}'."
+  exit 1
+fi

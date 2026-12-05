@@ -13,7 +13,7 @@ December polish PR (`polish/2026-12-cleanup`) · Stage: live on Posit Connect Cl
 - [ ] **Merge PR #25** (Tim). It finishes the 2026-10-18 audit for this app: the
   partial-season trend rule, the seasonal card gate, release pinning with DOI and a
   release watch, PUUM in the roster, accessibility and copy fixes, revision-proving
-  smoke checks. Post-merge: confirm the post-deploy job goes green on the new
+  smoke checks. Post-merge: confirm the `live` job goes green on the new
   `build=` marker and rerun the headless harness on the Connect app. PR #25 also
   carries the waiting review branch `automation/ground-beetle-data-refresh` (issue
   #28); the 2026-11-07 run found no newer data, so no rebuild is needed first.
@@ -69,13 +69,14 @@ December polish PR (`polish/2026-12-cleanup`) · Stage: live on Posit Connect Cl
   rank places once rarefied. The rank banner, richness-sized dots and the
   richest-first table order were removed on purpose.
 - **`scripts/write_manifest.R` reserialises the manifest with jsonlite** instead of
-  targeted text edits (connor doctrine). Accepted: the output is deterministic and
-  CI fails on any byte difference between the committed and regenerated manifest.
+  targeted text edits (connor doctrine). Accepted: the output is deterministic, and
+  the `check` workflow compares file checksums with the files and package names,
+  versions and sources with what CI installs, ignoring build stamps.
 - **No CSP, HSTS or framing headers on the app or cover.** Both hosts (Connect Cloud
   share URLs and GitHub Pages) control their headers; no repo change can set them.
   Revisit only if a client embed needs them (custom domain behind Cloudflare).
 - **Playwright tile canary in CI** (audit GB-15): not added. The basemap fallback is
-  an owner configuration issue (the Connect content variable), and the post-deploy
+  an owner configuration issue (the Connect content variable), and the `live`
   job already proves the deployed revision; a browser in CI was judged not worth its
   weight for this one check.
 - **The keepalive job is a trial.** Whether re-enabling an enabled workflow resets
