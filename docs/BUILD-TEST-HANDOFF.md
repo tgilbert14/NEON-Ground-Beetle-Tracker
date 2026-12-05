@@ -9,8 +9,10 @@ re-read the latest entry immediately before revising it.
 - Repository: `tgilbert14/NEON-Ground-Beetle-Tracker`
 - Watched branch: `main`
 - Data product: NEON `DP1.10022.001`, Ground beetles sampled from pitfall traps
-- Production source: `a5d3e0efe0aada84ccbaf7f2e3fb6c38d13ec54c`
-- Audited data/science authority: `a615d6cdf550ea19ea13448bd234004f94de312e`
+- Production source: `9680014e647580a67932988e7ac0bb89560c8172` (PR #24 merge)
+- Audited data/science authority: `9680014e647580a67932988e7ac0bb89560c8172`
+  (species key, 2023 verdict rule and pinned derived indexes; site bundles
+  unchanged since `a615d6cdf550ea19ea13448bd234004f94de312e`)
 - Historical audit source: `ff82104db2fb944af897df9c12dc2cff108ce52e`
 - Pages: <https://tgilbert14.github.io/NEON-Ground-Beetle-Tracker/>
 - Connect: <https://019ec8ff-2a4b-e0e9-871d-07a047a571d3.share.connect.posit.cloud/>
@@ -18,8 +20,16 @@ re-read the latest entry immediately before revising it.
 
 ## Current release state
 
-**`PASS 5 COMPLETE / PRODUCTION VERIFIED / DRIVER INGESTION HELD`** as of
-2026-08-05 MST. Current runtime authority is exact `main` lifecycle-repair merge
+**`AUDIT WAVE 2 LIVE / PRODUCTION VERIFIED BY HEADLESS HARNESS / DRIVER INGESTION
+HELD`** as of 2026-10-21 22:15 MST (2026-10-22 05:15 UTC). PR #24 merged exact
+head `eb9351c` as `9680014`; exact-head CI, merged-main CI, Pages and the production
+smoke check passed, and the deployed Connect app was measured live (entry below).
+Species richness is now keyed on the binomial, the cross-site rank stays HELD and
+is not shown, and trend verdicts that rest on the non-comparable 2023 value are no
+longer called statistically clear. The 2026-08-05 state below is kept as history.
+
+Previous state: **`PASS 5 COMPLETE / PRODUCTION VERIFIED / DRIVER INGESTION HELD`**
+as of 2026-08-05 MST. Current runtime authority is exact `main` lifecycle-repair merge
 `a5d3e0efe0aada84ccbaf7f2e3fb6c38d13ec54c`; audited data/science authority
 remains `a615d6cdf550ea19ea13448bd234004f94de312e`.
 
@@ -46,6 +56,204 @@ The remaining hold applies only to a separately reviewed Driver adapter and a
 measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
+
+## 2026-12-04 MST - suite `check` and `live` workflows replace ci.yml and post-deploy.yml / [Claude]
+
+- **Scope:** branch `ci/check-live` from `main` @ `3cf1087`. CI files and docs only;
+  no published file, data file or `manifest.json` changed, and `refresh-data.yml` is
+  untouched.
+- **What changed:** `ci.yml` became the shared `check` workflow (`check.yml` plus
+  `ci/`), and `post-deploy.yml` became the shared `live` workflow (`live.yml`, with
+  `ci/live.sh` calling `scripts/post_deploy_smoke.sh` on the same `build=` marker).
+  The manifest is no longer required to equal a CI rebuild byte for byte: file
+  checksums are compared with the files (`node ci/manifest.mjs check`, fix with
+  `node ci/manifest.mjs fix`), and package records by name, version and source. The
+  old in-place index rebuild plus `git diff --exit-code -- data` is now
+  `scripts/check_index_drift.R`, which rebuilds the indexes in a scratch copy and
+  compares content. The OpenBLAS probe, the exact-revision proof, the offline
+  source step and the manifest artifact uploads were dropped.
+- **Local proof:** `BOOT_PORT=7472 bash ci/local.sh` passed on macOS, R 4.5.2. A
+  hand-edited `data/precomputed.rds` made `check_index_drift.R` fail as intended.
+- **Next action:** get `check` green on the draft PR, then a person merges it and
+  confirms the first `live` run passes.
+
+## 2026-12-04 17:20 MST - December polish candidate, stacked on PR #25 / [Claude]
+
+- **Scope and identity:** the 2026-12 suite polish brief plus the owner's README
+  addendum, on branch `polish/2026-12-cleanup` (draft PR against `main`), worked in
+  its own worktree. It is stacked on PR #25's head `edb2956` because #25 already
+  fixes every `main` finding in the 2026-12-04 probe and lint and carries the
+  review-branch candidate; this branch's own commits start at `8282bde`. No
+  statistic, estimator, QC rule, data schema or bundle changed. Driver package
+  decision: NONE (no Driver artifact or contract changed).
+- **Probe faults, checked against the code:** the job-level `NEON_TOKEN` and the em
+  dashes in the cover title, `server.R`, `ui.R` and `www/pincards.js` exist only on
+  `main`; PR #25 (`46f4579`) fixes them, and the em dashes left are code comments
+  and the PDF sanitizer's own regex. `www/app.js` is absent by design: nothing
+  references it and the shell-contract check passes. The publisher had no warning
+  for replacing a waiting candidate; `8282bde` adds one (warning and step summary,
+  never a block), unit-tested against a scratch repo.
+- **Review branch:** `automation/ground-beetle-data-refresh` (head `152f994`, 5 ahead
+  of `main`, 0 behind) is PR #25's data commits: the 47-site candidate with PUUM. The
+  2026-11-07 scheduled run `42376608807` ran `main`'s workflow, pulled the release
+  again and its publisher logged "No validated data change; no review branch
+  created", so the November build did not publish. Verdict: merge PR #25, which
+  contains the branch; issue #28 closes when post-deploy runs on that merge.
+- **App fixes and polish (commits `9d8b8b3`, `0c93b23`, `dbd5aeb`):** charts use the
+  page font stack; outside bar labels no longer clip; the phone community chart shows
+  the top 12 with abbreviated genus names; stray spaces before punctuation (`.noWS`)
+  and two contradicting tab intros are gone; the seasonal card greys its r under 6
+  years; the phone hero, the Meet cards, the QC heading and the Biogeography tables
+  are tighter; the toast no longer warns in the console.
+- **README and hygiene (`45123ae`, `060a427`):** the README follows the Small Mammal
+  model with a seven-step walkthrough and ten fresh screenshots (SRER, 1440 x 900 at
+  2x, plus one phone shot), each under 400 KB in `assets/` (not in the manifest); the
+  six pre-redesign screenshots were referenced only by the README and are removed.
+  `DATA-TAKEAWAYS.md` no longer describes the old tab layout. `.gitignore` adds
+  `.DS_Store` and `rsconnect/`. No secrets, tokens or local paths are tracked. No
+  LICENSE file exists (owner decision).
+- **Commands and results (macOS, R 4.5.2, after `060a427`):** R parse PASS;
+  `scripts/test_helpers.R` PASS; `scripts/test_server_restore.R` PASS; handler,
+  cover and shell-contract checks PASS; offline source of the app PASS; digest
+  equality PASS (`27a70f3ee60a`); `scripts/verify_bundle.R` passes the bundle,
+  oracle and release checks (47 bundles, 101,365 rows) and failed only on the
+  manifest checksums of the six edited app files until the CI artifact was
+  promoted, then passed in full; actionlint reports 3 findings that all exist on
+  `edb2956` (2 SC2016 info, 1 SC2034 warning).
+- **Browser walk (Playwright Chromium, port 7417, after `060a427`):** desktop 1440 x
+  900 and phone 375 x 812; SRER, HARV, BARR and PUUM through all seven tabs; QC
+  inspector, QC report and per-flag CSV, data zip, PDF report and chart PNG
+  downloads all produce files. Zero page errors, zero failed responses, no
+  zero-width widgets, no empty plots, no horizontal overflow, no em dashes; console
+  shows only the bootstrap-datepicker DEPRECATED language-code notices. The server
+  ran from a scratch library holding only the README's 15 packages, which proves
+  the README install line is complete.
+- **CI finding, fixed in `74aabaa`:** the PR's first CI run `47452947687` started
+  with a cold package cache and regenerated a manifest with shiny 1.15.0 and ggplot2
+  4.0.5 from live CRAN plus a new compiled dependency, watcher 0.2.0. setup-r lists
+  RSPM (the 2026-07-15 snapshot) and CRAN (a live mirror) as two repos and pak takes
+  the newest version across both; the October runs hid this behind a warm cache.
+  `CRAN` now points at the same snapshot in `ci.yml` and `refresh-data.yml`, so the
+  deployed package closure does not change. Until this PR merges, a cold-cache CI
+  run on `main` (for example the merge of #25 alone) will fail its byte-match step
+  for the same reason; that failure is the CI environment, not #25's content.
+- **Manifest promotion:** CI run `47455394127` on `74aabaa` regenerated the
+  manifest with the same 91 packages and versions (terra 1.8-50, no neonUtilities)
+  and uploaded `ground-beetle-manifest-74aabaa80fef458dea323b5ceb07de3099b21e72`;
+  it is committed byte for byte (sha256 `444ff7f4...6e55e`). Besides the six app
+  checksums it differs only in glue's `Built` stamp (RSPM rebuilt the snapshot
+  binary on 2026-12-01) and pak's install metadata for plotly 4.12.0 (same version,
+  same repository). `scripts/verify_bundle.R` then passes locally.
+- **Expected after merge:** post-deploy must report `build=27a70f3ee60a` (the digest
+  covers app code and data, not the manifest).
+- **Residual risks:** the live Connect app still serves `main` (46 sites, old copy)
+  until #25 and this PR merge; the 60-day schedule cutoff is 2026-12-21, so a merge
+  before then re-arms the refresh schedule; the welcome dialog still opens on a first
+  visit (lead's call); `plot_ly` prints "No trace type specified" a few times per
+  session, which predates this branch.
+- **Next action:** the lead merges PR #25, then this PR; confirm post-deploy green on
+  the merged digest and run the browser walk against Connect.
+
+## 2026-10-26 MST - finish the 2026-10-18 audit, PR #25 candidate / [Claude]
+
+- **Scope:** every remaining Ground Beetle finding in the 2026-10-18 audit appendix
+  (P1 to P3) and the suite finish ledger's cross-cutting list, on PR #25's branch
+  `claude/beetle-wave2-production-closeout` (base `main` `9680014`), so the app
+  lands in one PR. Per-finding accounting: the suite status file
+  `neon-audit-2026-10-18/reports/status/ground-beetle.md`. Lead on Opus 5.5 at max
+  (Fable capped), coding workers on Opus 5.5 at medium; one independent four-lens
+  review (Opus 5.5 max) found 4 P2s and 14 P3s, all fixed or recorded.
+- **Science:** a trend is "statistically clear" only with at least 6 years and when
+  it also holds without 2023 and on a season-standardised series with partial
+  seasons and 2023 left out together; an untestable check reads "cannot be
+  confirmed". On the 46 pre-PUUM sites: clear down BLAN, DELA; clear up OSBS; 8
+  apparent; 3 too few; 32 flat. The seasonal card is gated on adjusted p over
+  comparable years only. Accumulation runs over sampled plot-bouts; species
+  seasonality fills sampled zeros; sampled-zero sites no longer break the index.
+  *Trechus obtusus* and *Agonum muelleri* join the introduced list (PUUM, ABBY).
+- **Provenance and pipeline:** release pinned (`GBT_RELEASE` RELEASE-2026, DOI
+  https://doi.org/10.48443/q9ne-6b77) in `data/release.rds` and shown in the app,
+  PDF and export; release-watch, keepalive and review-issue jobs; token mapped only
+  on the download step; the publisher stages before its no-change test and rejects
+  unexpected archive paths; env overlays sync from the Small Mammal Tracker with a
+  schema check; the post-deploy smoke proves the revision with a 59-file content
+  digest (`build=` marker) and checks title and lang; CI rebuilds both indexes in
+  the pinned runtime; `verify_bundle.R` has an independent oracle for individuals,
+  richness, years, trap-nights and catch rate.
+- **Data runs (pinned Ubuntu 22.04, R 4.5.2):** full refresh with download, dispatch
+  run `40348422926` on `46f4579` (2026-10-26 15:20 to 16:22 UTC, every job green):
+  all 46 existing site bundles reproduced byte for byte; PUUM added (1,202 rows,
+  538 sampled plot-bouts, 6,970 beetles, 15 species, 2019 to 2023); bot commit
+  `f6a9d50`. Skip-download rebuild run `40359069043` on `19659ce` (introduced list):
+  bot commit `152f994`, search index and two manifest checksums only. Release
+  record: 47 sites, data through 2023-12-20. Manifest: 91 packages, 114 files,
+  terra 1.8-50, no neonUtilities.
+- **Commands and results (PASS):** R parse; `scripts/test_helpers.R`;
+  `scripts/test_server_restore.R`; the handler, cover and shell-contract checks;
+  digest equality (R `DDL_BUILD` = `bash scripts/build_digest.sh` =
+  `10b79b67b639` at `152f994`); `scripts/verify_bundle.R` (47 bundles, 101,365
+  rows, oracle over 47 sites, exact manifest); suite lint 0 red, 0 yellow (was 0
+  red, 7 yellow on 2026-10-22); EnvKit checker 12 settings, 0 findings. PUUM loads
+  through the real server code with every view rendering.
+- **Residual risks:** axe-core was not rerun (not in the toolchain); the plot-matched
+  2023 estimator, the species range map's dot size and the "Amara cupreolata group"
+  membership are owner decisions; CARTO_BASEMAP_KEY on Connect, branch protection
+  and the Actions policy are Tim's settings. The keepalive job is a trial.
+- **Next action:** Tim merges PR #25; the post-deploy job must go green on the
+  `build=` digest; rerun the headless harness on Connect and record it here.
+
+## 2026-10-21 22:15 MST - suite audit wave 2 production closeout / [Claude]
+
+- **Release identity:** PR #24 exact head `eb9351c3c3cbea5e135a4a10f1fe205bdc833a40`
+  (the pinned producer's bot commit from dispatch run `39692587669`, a direct child
+  of fix commit `8867dd4`) merged at 2026-10-22 05:08:04 UTC as
+  `9680014e647580a67932988e7ac0bb89560c8172`. Exact-head CI `39692994645`,
+  merged-main validation `39726281467` (now including the pinned index rebuild
+  before the committed-bytes check), Pages `39726280935` and semantic production
+  `39726281393` all passed.
+- **Live revision proof (the static marker is not proof):** 37 s after the merge
+  the Connect app served `www/styles.css` with md5
+  `8491e26a370561f7d544de3a6487058e`, equal to the merged file and different from
+  the previous `8401332cee063caa03a418eb5f494373`, plus the new `<title>` and
+  `lang="en"`. Behaviour that only the merged server code produces (SRER boot,
+  binomial counts, the rank-free banner, the ABBY verdict) confirmed it. The
+  signed-in Connect deployment history was not inspected.
+- **Command:** `NODE_PATH=$(npm root -g) BASE=<Connect URL> node verify_beetle.mjs`
+  (Playwright 1.62.1, headless Chromium, script kept in the session scratchpad and
+  summarised in the shared notes), run 2026-10-22 05:09 UTC, plus a focused probe
+  for the trend chart and the phone Seasonality banner.
+
+  | Check | Before (2026-10-21 21:53 UTC) | After (2026-10-22 05:09 UTC) |
+  |---|---|---|
+  | Title, lang | empty, empty | "NEON Ground Beetle Tracker", "en" |
+  | Boot selection | ND / DCFS | AZ / SRER, picker landing, nothing loaded |
+  | Picker after Explore from the SRER popup | lat -85.05, 1,204 moves, popup open, 3 RangeErrors | lat 40.98, 1 move, popup closed, 0 errors |
+  | Biogeography after a tab switch with a card open | lat -85.55, 0 tiles, 1,271 moves | lat 43.96, 24 tiles, popup closed |
+  | Picker after change site | lat -86.31, 0 tiles | lat 40.98, 24 tiles |
+  | ?site=CPER on a fresh profile | not loaded | CPER loaded, no welcome modal |
+  | Remembered HARV | not loaded | HARV loaded, ?site=HARV written |
+  | SRER species (hero) | 42 | 41 |
+  | Biogeography banner | "ranks #27 of 46" | "41 species from 9,422 identified beetles over 7 sampled years ... not a ranking" |
+  | Dot radii (picker, Biogeography) | 37 distinct on Biogeography | 9 px and 11 px, one each |
+  | ABBY trend verdict | (not measured) | amber "apparent decline (~-9%/yr, p = 0.039), but it rests on the 2023 value: without 2023 ... p = 0.15" |
+  | Trend chart markers | none | two dashed lines, labels "4 to 3 traps" and "10 to 6 plots" |
+  | Phone banners at 375 px | split into 4 to 9 flex items, clipped | every visible banner 2 children, 0 overflow, page overflow 0 |
+
+- **Pages cover (same run):** HTTP 200, `lang="en"`, one h1, one main, one CTA
+  inside the first viewport, art loaded, 0 horizontal overflow and 0 console
+  errors at 1280, 390 and 320 px.
+- **Expected/actual:** every row above matched the expected result. No failure.
+- **Residual risks:** all 48 production tile requests still go to
+  `server.arcgisonline.com` because `CARTO_BASEMAP_KEY` is absent on Connect (owner
+  dashboard step). The Pages `<title>` still contains an em dash (audit copy item,
+  not in this scope). The other suite site pickers still carry `keepInView = TRUE`
+  and need the client `closePopup()` pattern, not only the option change. Search
+  tables still order sites by activity-density, and "Amara cupreolata group"
+  membership is unconfirmed (cara). The Driver suite register in the Driver repo
+  is not yet updated for this pass.
+- **Next action:** owner restores `CARTO_BASEMAP_KEY` on Connect and republishes;
+  update the Driver suite register and implication backlog row for Ground Beetle
+  from the package addendum; port the picker pattern in the suite batch.
 
 ## 2026-10-21 MST - suite audit wave 2 items 15, 17, 18 candidate / [Claude]
 
