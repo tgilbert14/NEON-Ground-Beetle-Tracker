@@ -57,6 +57,60 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-05 21:00 MST - climate layer 2026-12-3 and steadied chart widths, draft PR candidate / [Claude]
+
+- **Scope:** branch `drivers/2026-12-3` from `main` @ `c752f7a` in its own worktree,
+  following `neon-polish-2026-12/DRIVER-V3-SYNC-BRIEF.md` and `climate-v3/SYNC.md`
+  section 4. `R/climate.R`, `data/driver_priors.csv` and `scripts/test_climate.R` are
+  byte copies of the 2026-12-3 release (md5 `bb8fc3a7…`, `1d82047d…`, `bd4ad47a…`);
+  `data/climate.rds` is unchanged (`7996ccc3…`) and there is no
+  `data/climate_aquatic.rds`. No site bundle or derived index changed; no NEON request.
+- **What changed:** `ci/test.sh` runs `climate_ci_check("data", "terrestrial",
+  "beetle_activity")` after the climate test. The build digest (`DDL_DIGEST_FILES` in
+  `global.R` and `scripts/build_digest.sh`) now covers `data/climate.rds` and
+  `data/driver_priors.csv`, which the card reads; with either file missing the digest
+  changes. The community and trend charts read `chart_width()`, the Small Mammal
+  Tracker pattern (its PR 111): a width is kept until it moves 24 px or more, and the
+  community chart's phone flag is set at priority 99, after the width and before the
+  chart. The trend chart now redraws on a width change of 24 px or more (it was over
+  40 px). The details view's short-record note reads "n of 6 years so far." as the
+  card does; no site reaches it with this data, because no lead driver has fewer than
+  6 pairs. `manifest.json` checksums rewritten (118 files).
+- **Card text against production** (live build `3ac00822fa88`, the same as `main`;
+  read in the browser at NIWO, SRER, HARV and PUUM, and all 47 cards computed from
+  the committed bytes with the app's own calls): no tier changes (45 none, 2 no clear
+  link). 6 lines change at 5 sites: GUAN and LAJA gain "Waiting for catch adjusted
+  for how warm it was while the traps were open."; PUUM's reason reads "There is no
+  dry or cold season, and no yearly pulse is expected." and gains "Waiting for a
+  dated list of droughts and storms."; JORN and SRER read "No clear link yet in these
+  ... A record this short can only show one beyond about r = ±0.70" (±0.79 at SRER).
+  NIWO and HARV are unchanged.
+- **Commands and results:** `BOOT_PORT=7414 bash ci/local.sh` PASS on macOS, R 4.5.2
+  (climate test 86 passed and 5 skipped; the release check; restore contracts; index
+  drift; the feed; `verify_bundle.R`; digest `b474336ea59b` from R and from the
+  shell; boot; manifest 118 files). Headless Chromium (Playwright 1.62.1) at
+  1440 x 900 and 390 x 844 on NIWO, SRER, HARV and PUUM: the card shows with the
+  computed lines, no console error, no page-level overflow. Each chart drew once on
+  first load (the community chart on Overview) and once on first show (the trend
+  chart), on `main` and on the branch alike, and narrowing the window by 17 px and
+  back, twice, redrew neither. At a 682 px window, where the community chart is 566
+  px wide, just over its 560 px phone threshold, the same change redrew it 4 times on
+  `main` and 0 times on the branch. Shots:
+  `neon-polish-2026-12/shots/drivers-v3/ground-beetle/`.
+- **Refresh:** the publisher deletes `data/` and unpacks the candidate tarball
+  (`data manifest.json`), which the build job makes from its checkout, so the two
+  climate files travel with it. In a local replay of the `skip_download` path on a
+  `git archive` of the branch, the indexes built twice with identical bytes and
+  `verify_bundle.R` passed. The tarball carried both files, the publisher's wipe and
+  extract deleted nothing, both md5s stayed as released, and the published build
+  digest equalled the candidate's.
+- **Not verified:** the refresh workflow on GitHub (no dispatch); the package half of
+  the manifest check, which only CI runs; a real Windows scrollbar (headless Chromium
+  on macOS draws overlay scrollbars, so the 17 px change was made by resizing the
+  window); WebKit.
+- **Next action:** the lead reviews and merges; then `live` waits for the new digest,
+  and the four cards read as above.
+
 ## 2026-12-04 MST - effort audit D2 to D7 and the Atlas feed, draft PR candidate / [Claude]
 
 - **Scope:** branch `effort/2026-12` from `main` @ `ea9b5d9` in its own worktree,
