@@ -57,6 +57,78 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-06 11:51 MST - climate layer 2026-12-4, `climate_nbsp()` on the driver card, the CI template's setter scan and phone session, and a compare picker that turns off; draft PR candidate / [Claude]
+
+- **Scope:** branch `layer/2026-12-4` from `main` @ `0b3f55c` in its own worktree,
+  following `neon-polish-2026-12/BATCH-2026-12-06-RULES.md` and the 2026-12-4 rollout
+  brief. Changed: `R/climate.R`, `data/driver_priors.csv` and `scripts/test_climate.R`,
+  copied byte for byte from the 2026-12-4 release (md5 `e30e92d5...`, `97cccfda...`,
+  `14b198e3...`; `data/climate.rds` stays `7996ccc3...`); `server.R` (five calls);
+  `ui.R` (the compare picker); `scripts/test_helpers.R` (three checks);
+  `scripts/test_server_restore.R` (cases vi and vii); `manifest.json` (four
+  checksums); and from the suite CI template at TG-Data-Apps `990deec`:
+  `.github/workflows/check.yml` (one step name), `ci/README.md`, `ci/local.sh`,
+  `ci/parse.R`, the new `ci/phone.mjs`, `ci/setter-priority.R` and
+  `ci/setter-priority.allow` (empty), and the phone lines in `ci/app.conf`. No
+  statistic, estimator, QC rule, schema, bundle or index changed; no NEON request.
+  Driver package decision: NONE (the layer is wording only; no card line, tier or
+  number changes in this app).
+- **Layer:** `scripts/test_climate.R` passes all 90 checks, 6 skipped in an app copy;
+  `climate_ci_check("data", "terrestrial", "beetle_activity")` passes on table
+  2026-12-4 (md5 `97cccfda...`). `README.md:121` still names version 2026-12-3: the
+  rollout brief changes only the pins a test needs, and none here does.
+- **`climate_nbsp()`** puts a no-break space beside the "=" in "r = " and "p = " and
+  before a degrees C value. In `server.R`: the card's setting, driver and caveat lines
+  (1645 to 1647), the "in context" sentence in the driver modal (1703) and the modal's
+  setting line (1722); not the "Why this driver" line (1723). The app's own r and p
+  text is left as it was: the driver scan (`server.R` 1426 hover text, 1491, 1540 to
+  1548), `fmt_p()` (`R/helpers.R:855`) and the PDF report (`R/report_pdf.R` 345 to
+  351). Three checks in `scripts/test_helpers.R` read `server.R` and fail on `0b3f55c`
+  ("0 of 4").
+- **Measured, the card** (macOS 27.2.1 arm64, R 4.5.2, shiny 1.14.0, Playwright 1.62.1
+  Chromium; `main` from `git archive`; `GBT_LIVE=0`, no token): SRER and JORN are the
+  only sites whose card prints an r and a p. Each "r =", "p =" or degrees C value in
+  the card and the open modal is a DOM Range from its first character to the end of
+  the value, and a statistic broke when `Range.getClientRects()` returns more than one
+  line box. At 375 and 1440 px, 0 of 3 statistics broke at either site on `main` and on
+  the branch; the branch holds U+00A0 in all 3. A width scan from 320 to 480 px in 4 px
+  steps (card, then the open modal) broke 46 of 246 statistic measurements on `main`,
+  all in the card: at 324 and 328 px, at 380 to 400 px ("r = ±0.79." at SRER,
+  "r = ±0.70." at JORN) and at every step from 428 to 480 px ("r = −0.22",
+  "r = −0.19"). On the branch 0 of 246 broke. 0 console errors.
+- **The compare picker could not be turned off.** On `main`, at 1440 and 390 px
+  (`?site=SRER`, Change site, compare on HARV by pointer or tap): the list held 46 sites
+  and no "(no comparison)"; ArrowUp to the top and Enter picked ABBY; Backspace emptied
+  the box while it had focus, but Shiny kept "HARV" and the box showed HARV again on
+  blur; the Diversity and Seasonality charts kept SRER and HARV. The cause:
+  `selectInput()` with `choices = NULL` marks the select nonempty (`!("" %in%
+  choices)`), so Shiny 1.14 never sends "" and puts the old value back when the list
+  closes, and selectize 0.15.2 leaves an empty-value option out of the list unless
+  `allowEmptyOption` is on.
+- **The fix** (`ui.R`): `selectizeInput(..., options = list(allowEmptyOption = TRUE,
+  placeholder = "(no comparison)"))`. The placeholder keeps the words on the empty
+  control; without it the control starts blank. On the branch, at 1440 and 390 px: the
+  list holds 47 entries with "(no comparison)" first; picking it by pointer or tap,
+  ArrowUp and Enter, or Backspace each sends "" and it stays after blur; the charts go
+  from SRER and HARV to SRER alone. `?site=HARV`, the remembered site on a bare visit
+  and `?site=SRER` behave as on `main`, each visit starting with no comparison; 0
+  console errors.
+- **Checks:** `scripts/test_server_restore.R` case (vi) turns compare on HARV and then
+  "" in the server and finds no compare data (it passes on `main` too: the server was
+  right); case (vii) renders the control from `ui.R` and fails on `main` (exit 1,
+  `data-nonempty=""`, settings `{"plugins":["selectize-plugin-a11y"]}`) and passes on
+  the branch (`{"allowEmptyOption":true,"placeholder":"(no comparison)",...}`).
+- **CI template:** `ci/parse.R` runs `ci/setter-priority.R`: "setters ok: 26 observers in
+  9 R files". The 15 shared files equal the template byte for byte; the allow list stays
+  empty.
+- **Local:** `BOOT_PORT=7761 bash ci/local.sh` passed (47 s): "phone ok: ?site=SRER, then
+  HARV through the picker, at 390 px; the band named HARV 613 ms after Explore; no update
+  refused". `NODE_PATH=/nonexistent BOOT_PORT=7763 bash ci/local.sh` passed (39 s) with
+  the one line "phone check skipped: Playwright cannot be imported".
+- **Not verified:** WebKit and Firefox, a real phone, a screen reader on the new list
+  entry, the deployed app.
+- **Next action:** the lead reviews the draft PR.
+
 ## 2026-12-06 10:50 MST - the site load runs before the plots (setter priority), draft PR candidate / [Claude]
 
 - **Scope:** branch `fix/setter-priority` from `main` @ `7bacf9d` in its own worktree,

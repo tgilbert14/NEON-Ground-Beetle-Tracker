@@ -228,9 +228,14 @@ ui <- bslib::page_fillable(
               " Picking a site loads it automatically. The date window snaps to that site's coverage. Narrow it and tap Explore to zoom in."),
         uiOutput("srcNote"),
         div(class = "compare-pick",
-          selectInput("compareSite",
+          # allowEmptyOption lists "(no comparison)" (value "") so a comparison
+          # can be turned off; selectInput() with choices = NULL never sent ""
+          # (scripts/test_server_restore.R, case vii). The placeholder keeps the
+          # words on the empty control before anything is picked.
+          selectizeInput("compareSite",
             label = tagList(bs_icon("layers-half"), " Compare with (optional)"),
-            choices = NULL, width = "100%"),
+            choices = NULL, width = "100%",
+            options = list(allowEmptyOption = TRUE, placeholder = "(no comparison)")),
           div(class = "demo-hint", bs_icon("info-circle"),
               " Overlaid on the Diversity & Seasonality tabs."))),
 

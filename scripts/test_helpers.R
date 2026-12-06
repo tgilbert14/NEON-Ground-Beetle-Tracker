@@ -596,4 +596,57 @@ lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
 assert(lp[1] != lp[2] && identical(label_positions(10, 3), "top center"),
       "label_positions puts the years of close points on different sides")
 
+# A statistic stays on one line of the page (climate layer 2026-12-4). The
+# layer returns the card's sentences as plain text; climate_nbsp() puts a
+# no-break space beside the "=" in "r = " and "p = " and between a number and
+# its degrees C, so a phone does not break a statistic from its value. The call
+# goes where a line becomes HTML in server.R: each card line, the modal's
+# setting line and the "in context" sentence. The line under "Why this driver"
+# is table text with no statistic and stays as the table has it. These checks
+# read server.R and fail on main 0b3f55c, where the five lines print the plain
+# text.
+card_fields <- c("setting", "driver", "caveat", "note", "pixel_caveat")
+fn_of <- function(e) if (is.call(e) && is.name(e[[1]])) as.character(e[[1]]) else ""
+ln_refs <- function(e, parent = "") {
+  if (!is.call(e)) return(NULL)
+  if (identical(e[[1]], as.name("$")) && identical(e[[2]], as.name("ln")) &&
+      as.character(e[[3]]) %in% card_fields) {
+    return(data.frame(field = as.character(e[[3]]), parent = parent))
+  }
+  out <- NULL
+  for (i in seq_along(e)[-1L]) {
+    if (!identical(e[[i]], quote(expr = ))) out <- rbind(out, ln_refs(e[[i]], fn_of(e)))
+  }
+  out
+}
+calls_where <- function(e, keep) {
+  if (!is.call(e)) return(list())
+  out <- if (keep(e)) list(e) else list()
+  for (i in seq_along(e)[-1L]) {
+    if (!identical(e[[i]], quote(expr = ))) out <- c(out, calls_where(e[[i]], keep))
+  }
+  out
+}
+server_exprs <- parse("server.R", keep.source = FALSE)
+refs <- do.call(rbind, lapply(server_exprs, ln_refs))
+shown <- refs[refs$parent != "is.null", , drop = FALSE]
+assert(!is.null(refs) && nrow(shown) == 4L && all(shown$parent == "climate_nbsp") &&
+         sum(shown$field == "setting") == 2L && all(c("driver", "caveat") %in% shown$field),
+       sprintf("server.R: the card's setting, driver and caveat lines and the modal's setting line pass through climate_nbsp() (%d of %d)",
+               sum(shown$parent == "climate_nbsp"), nrow(shown)))
+context_p <- unlist(lapply(server_exprs, calls_where, function(e) {
+  identical(e[[1]], quote(tags$p)) && identical(e[["class"]], "clim-context")
+}), recursive = FALSE)
+assert(length(context_p) == 1L && {
+         a <- as.list(context_p[[1]])[-1L]
+         a <- a[if (is.null(names(a))) TRUE else names(a) != "class"]
+         length(a) == 1L && identical(fn_of(a[[1]]), "climate_nbsp")
+       },
+       "server.R: the \"in context\" sentence in the driver modal passes through climate_nbsp()")
+nbsp_calls <- unlist(lapply(server_exprs, calls_where, function(e) identical(fn_of(e), "climate_nbsp")),
+                     recursive = FALSE)
+assert(length(nbsp_calls) == 5L &&
+         !any(grepl("why_row|reason", vapply(nbsp_calls, function(e) paste(deparse(e), collapse = " "), ""))),
+       "server.R: climate_nbsp() is called at the five render lines and never on the \"Why this driver\" text")
+
 cat("OK: Ground Beetle effort, zero-catch, taxonomy, detection, QC, legacy and climate-driver contracts passed.\n")
