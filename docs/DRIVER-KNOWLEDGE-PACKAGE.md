@@ -290,3 +290,37 @@ names both files.
 Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
 stands. The card is context on this app's own screen; no Driver artifact byte
 changed.
+
+## 2026-12-06 MST - no-record years addendum (`fix/unconfirmed-zero-years` draft PR)
+
+What changed for Driver use (the lead's decision of 2026-12-06):
+
+- **A year with no ground beetle record in any trap has no rate.** DSNY 2013 (68
+  plot-bouts, 3,654 trap-nights in the rate) and OSBS 2013 (49, 2,506) have a
+  collected sample for every plot-bout and no carabid record in any of them. The
+  data cannot tell traps that caught none from samples never sorted, so neither
+  zero is confirmed. In `data/annual_signals.rds` their `beetle_activity` rows go
+  from a non-thin 0 to NA, thin, with the reason in `note`, the way the feed already
+  carries YELL 2022 and TALL 2020; `effort` keeps the year's trap-nights. Their
+  `beetle_richness_rare` rows were already NA and thin and gain the same reason.
+  `thin_rule` names the case. No other row changes, and no non-thin
+  `beetle_activity` value is zero: 356 site-years at 47 sites, 351 without PUUM.
+- **The app's own series and the driver card read the same rule.** Both years leave
+  the trend fit and the card. OSBS's trend is no longer called statistically clear,
+  and its tried spring-temperature row moves from r = +0.79 (corrected p = 0.04) on
+  10 years to +0.59 (0.27) on 9. Neither site states a weather driver for ground
+  beetles, so no card line or tier changes.
+- **The pooled rates are unchanged** and still count those plot-bouts as sampled
+  with no catch (DSNY's site rate is 4.67 per 100 trap-nights with them, 5.10
+  without). Whether they leave too is open for the lead.
+
+Engineering learning: a zero in a rate built from count records needs evidence that
+the samples were sorted. The feed's own checks tested shape, determinism and the
+thin rule, and passed with both zeros in place. `scripts/verify_bundle.R` now
+recounts from the bundle rows alone whether each year holds any record, and
+`scripts/test_annual_signals.R` runs a made-up site through the feed builder.
+
+Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
+stands (`CONTEXT` for composition and richness, `HOLD` for any annual series that
+includes 2023). The feed is ready for the Atlas session; its switch should read a
+commit that carries this change. No Driver artifact byte changed.

@@ -57,6 +57,105 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-06 14:55 MST - a year with no beetle record has no rate (DSNY and OSBS 2013), draft PR candidate / [Claude]
+
+- **Scope:** branch `fix/unconfirmed-zero-years` from `main` @ `88c1f97` in its own
+  worktree, following `neon-polish-2026-12/BATCH-2026-12-06-RULES.md` and the lead's
+  decision in `BEETLE-FEED-SIGNOFF-2026-12-06.md`: a site-year in which no sampled
+  plot-bout holds a carabid record is not a confirmed zero, because the data cannot tell
+  traps that caught none from samples never sorted. It has no rate, carried the way the
+  feed carries YELL 2022 and TALL 2020, with a note, and no threshold. Changed:
+  `R/helpers.R` (`NO_RECORD_REASON`; `beetle_site_years()` adds `record_plot_bouts`,
+  `no_record` and `unavailable_why`, and a no-record year has no `cpn`, is `unavailable`
+  and thin, with that reason; `annual_trend()`, `trend_call()` and `trend_thin_note()`
+  name such years apart from thin ones; the long-deployment QC counts only long years),
+  `R/sampling_notes.R` (a dated gap note per no-record year), `scripts/build_annual_signals.R`
+  (`ANNUAL_SIGNALS_THIN_RULE` states the rule; no activity value in such a year),
+  `ui.R` (the trend popover states it once), `server.R` (a band label at the first or
+  last year of the chart anchors inward, so the 2013 label fits at 390 px; the driver
+  modal heads its list "Years left out." when it holds a no-record year), `global.R`
+  (`PRECOMP_SCHEMA` 3), `data/annual_signals.rds`, `data/precomputed.rds`,
+  `manifest.json` (7 checksums, `node ci/manifest.mjs fix`), the checks
+  (`scripts/test_helpers.R`, the new `scripts/test_annual_signals.R` run from
+  `ci/test.sh`, the oracle in `scripts/verify_bundle.R`) and the docs
+  (`docs/SCIENCE-CONTRACT.md`, `README.md`, `docs/DATA-TAKEAWAYS.md`,
+  `docs/project-status.md`, `docs/DRIVER-KNOWLEDGE-PACKAGE.md`). No NEON request, no
+  token, no workflow change; the Atlas was read, not edited. Driver package decision:
+  NONE (addendum).
+- **The feed, before and after** (`data/annual_signals.rds`, 786 rows): 4 rows change.
+  DSNY 2013 and OSBS 2013 `beetle_activity` go from 0, not thin, to NA, thin, with the
+  reason in `note`; `effort` stays 3,654 and 2,506. Their `beetle_richness_rare` rows
+  were NA and thin already (0 species-level individuals) and gain the reason in `note`.
+  The `thin_rule` attribute names the case; every other row, column and attribute is
+  identical. Activity rows: thin 35 to 37, NA 2 to 4, zero 2 to 0; 356 not thin, 351
+  without PUUM. Built twice on this Mac, the same bytes (md5 `a03b7293...`); `main`'s
+  builder on this Mac reproduces `main`'s bytes (`681d4b01...`).
+- **The app, before and after, DSNY 2013** (OSBS the same unless named): the chart's
+  2013 point at 0.0 ("0 beetles over 3,654 trap-nights", hover "Partial season") is gone;
+  a light band labelled "2013: no beetle record, no rate" holds the reason in its hover;
+  the trend line refits (fitted 2013 value 1.39 to 2.03). The verdict goes from "Over 10
+  years ... apparent rise (~+15%/yr, p = 0.002)" to "Over 9 years ... apparent rise
+  (~+12%/yr, p = 0.009)", still failing the season check (p = 0.17), and names 2013 as a
+  year with no ground beetle record. OSBS goes from "rising (~+10%/yr), statistically
+  clear (p = 0.006)" to an apparent rise (~+6%/yr, p = 0.013) that does not hold without
+  the 2023 value (p = 0.06). "How this site was sampled": the 2013 status goes from "1
+  long left out" (OSBS blank) to "no rate", the row is flagged, and a 2013 note says why.
+  The driver modal's tried rows go from 10 years to 9 (DSNY spring temperature r = +0.42,
+  corrected p = 0.53, to +0.03 and 1.00; OSBS +0.79 and 0.04 to +0.59 and 0.27), and its
+  list goes from "Years left out for thin sampling. 2020 (...)" to "Years left out. 2013
+  (...); 2020 (...)". The export's `effort_by_year.csv` 2013 row goes from 0.000 and "ok"
+  to empty and "no rate" with the reason; `sampling_notes.csv` and the PDF's trend
+  paragraph, effort table and notes follow the same functions. SRER, YELL, TALL and CLBJ:
+  every captured surface identical to `main`.
+- **Not changed (open for the lead):** the pooled rates still count the 2013 plot-bouts
+  as sampled with no catch: site rate DSNY 4.67 per 100 trap-nights (5.10 without 2013),
+  OSBS 4.39 (4.62); DSNY's September rate 7.54 (9.47); detection frequency over 923
+  DSNY plot-bouts (856); *Pasimachus sublaevis* fidelity at DSNY 77% (86%).
+- **Checks that fail on the old code** (each tree run with a runner that lists every
+  failing assert instead of stopping at the first): `main`'s code and data with the new
+  checks: `scripts/test_helpers.R` 13 of 127 fail (both site-years, both trends, both
+  feed rows, no non-thin zero, the no-rate set, the 2013 notes, both effort tables, both
+  driver cards), `scripts/test_annual_signals.R` 4 of 8 fail, `scripts/verify_bundle.R`
+  fails (DSNY and OSBS activity differ from the recount). The branch with `main`'s feed:
+  `scripts/check_annual_signals.R` fails, and 6 checks in `test_helpers.R`. The branch with
+  `main`'s builder, its feed rebuilt: `test_annual_signals.R` 2 fail (the empty year gets
+  0), `test_helpers.R` 3. The one-beetle check passes on `main`, which rates every year;
+  a rule that needs records in two plot-bouts fails it (and 12 2023 fixtures in
+  `test_helpers.R`). The oracle with `main`'s year rule fails its own fixture and
+  mismatches DSNY, OSBS and YELL 2022 (no record either, its reason stays the long
+  deployments); made too strict it fails the fixture and mismatches MOAB 2020. The
+  branch passes all of them.
+- **Derived files:** `data/annual_signals.rds` (above). `data/precomputed.rds`:
+  `site_years` gains three columns and DSNY and OSBS 2013 change in `cpn`,
+  `unavailable`, `thin` and `reason`; `schema` 2 to 3; sites, site index, ordination,
+  indicators, species sites and fingerprint identical. A Mac rebuild differs from the
+  committed Linux build only in PCoA floats (at most 2.79e-15), so the committed file
+  keeps `main`'s Linux-built parts with the new `site_years` and `schema`; re-saving
+  `main`'s file on this Mac reproduces its bytes, and `scripts/check_index_drift.R`
+  passes. `data/search_index.rds` unchanged.
+- **Browser** (macOS 27.2.1 arm64, R 4.5.2, shiny 1.14.0, Playwright 1.62.1 Chromium;
+  `main` from `git archive` beside the branch; `GBT_LIVE=0`): DSNY, OSBS and SRER at 390
+  and 1440 px, 12 runs, 0 console errors. The 2013 band label sits inside the 274 px plot
+  at 390 px (69 to 215 px). Its hover text, like the 2020 one on `main`, is wider than
+  the chart at 390 px and is cut off at both edges (`server.R` wraps band hovers at 60
+  characters); the same sentence is whole in "How this site was sampled". SRER's verdict,
+  chart and tables are identical to `main`.
+- **Local:** `BOOT_PORT=7781 bash ci/local.sh` passed (45 s), Playwright importable:
+  "phone ok: ?site=SRER, then HARV through the picker, at 390 px; the band named HARV 532
+  ms after Explore; no update refused"; "manifest files ok: 118 files match".
+- **Residual risks:** the DSNY and OSBS checks are pinned to RELEASE-2026, like the
+  CLBJ and long-deployment checks; a release that sorts those samples fails
+  `test_helpers.R` in the refresh validator and needs a reviewed update. The bundle
+  keeps only carabid sorting rows (`R/helpers.R` `resolve_beetle_catches()`), so a year
+  whose samples were sorted and held no carabid cannot be told from an unsorted one; the
+  lasting fix (a per-plot-bout sorted flag from `bet_sorting`) needs a refresh with a
+  token and is not in this change.
+- **Not verified:** the deployed app, WebKit and Firefox, a real phone, Linux CI byte
+  equality of the precompute (the checks compare content), and whether NEON's sorting
+  table holds a row for a sorted sample with no carabid.
+- **Next action:** the lead reviews the draft PR. The Atlas feed switch should read a
+  commit that carries this change.
+
 ## 2026-12-06 11:51 MST - climate layer 2026-12-4, `climate_nbsp()` on the driver card, the CI template's setter scan and phone session, and a compare picker that turns off; draft PR candidate / [Claude]
 
 - **Scope:** branch `layer/2026-12-4` from `main` @ `0b3f55c` in its own worktree,

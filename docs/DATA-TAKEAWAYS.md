@@ -6,6 +6,35 @@ Recomputed on 2026-10-22 from the committed bundles (precompute fingerprint ab32
 
 PUUM joined the bundle in the 2026-10-26 refresh candidate, after this recompute, so the bundle now holds 47 sites; the figures below cover the 46 sites recomputed here.
 
+## 2026-12-06: a year with no beetle record has no rate
+
+Recomputed on 2026-12-06 from the same 47 committed bundles (RELEASE-2026), after the lead
+decided that a site-year in which no sampled plot-bout holds a carabid record is not a
+confirmed zero:
+
+- **Two site-years held a zero that was not confirmed.** DSNY 2013 (68 sampled plot-bouts
+  collected July 2 to September 24, 3,654 trap-nights in the rate) and OSBS 2013 (49
+  plot-bouts, July 11 to September 5, 2,506 trap-nights) have a collected-sample field record
+  for every plot-bout and no ground beetle record in any of them. The data cannot tell traps
+  that caught none from samples never sorted, so both years now have no rate. Each read 0.00
+  per 100 trap-nights before. No other site-year changes: the closest years that keep a rate
+  hold a record in 1 of 10 plot-bouts (MOAB 2020) or in 2 of 20 to 130 (GUAN 2015, 2018 and
+  2020 to 2022). The rule has no threshold, and those years keep their rates.
+- **Ten site-years now have no rate**: the eight long-deployment years below and these two.
+- **One trend verdict changes.** OSBS went from "rising (~+10%/yr), statistically clear
+  (p = 0.006)" over 10 years to an apparent rise (~+6%/yr, p = 0.013) over 9 that does not
+  hold without the 2023 value (p = 0.06). DSNY stays an apparent rise, from ~+15%/yr
+  (p = 0.002) over 10 years to ~+12%/yr (p = 0.009) over 9. No site now has a clear rise;
+  BLAN keeps the one clear decline.
+- **The driver card** at both sites pairs 9 years, not 10. At OSBS the spring temperature row
+  (tried, not stated) moves from r = +0.79 (corrected p = 0.04) to +0.59 (0.27). Neither site
+  states a weather driver for ground beetles, so no card line or tier changes.
+- **The pooled rates still count those plot-bouts as sampled with no catch**: the site rate
+  (DSNY 4.67 per 100 trap-nights, 5.10 without 2013; OSBS 4.39 and 4.62), the species and
+  month rates (DSNY September 7.54, 9.47 without 2013), detection frequency (DSNY 923
+  plot-bouts, 856 without) and indicator fidelity (*Pasimachus sublaevis* at DSNY 77%, 86%
+  without). Whether 2013 leaves those too is open for the lead.
+
 ## December 2026: what the effort audit changed
 
 Recomputed on 2026-12-04 from the same 47 committed bundles (RELEASE-2026) after the effort
