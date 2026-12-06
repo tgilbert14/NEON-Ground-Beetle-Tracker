@@ -44,9 +44,12 @@ if (length(extra_sites)) {
 #   cpn         = 100 x (sum of individualCount over catch rows whose plot-bout
 #                 has a valid effort anchor that is not long) / trapnights_rate
 # and by year (oracle_years): the same rate, the long share of trap-nights, the
-# year with no rate (long share above 0.5) and the thin year (under half the
-# site's median rate trap-nights), plus species-level richness rarefied to 50
-# individuals with the hypergeometric form 1 - dhyper(0, Ni, N - Ni, 50).
+# year with no rate (long share above 0.5, or no sampled plot-bout, long ones
+# included, holding a catch row: the data cannot tell traps that caught none from
+# samples never sorted, so that year's zero is not confirmed) and the thin year
+# (under half the site's median rate trap-nights), plus species-level richness
+# rarefied to 50 individuals with the hypergeometric form
+# 1 - dhyper(0, Ni, N - Ni, 50).
 ORACLE_LONG_DAYS <- 21      # R/helpers.R LONG_DEPLOYMENT_DAYS, restated on purpose
 ORACLE_LONG_SHARE <- 0.5    # LONG_SHARE_UNAVAILABLE
 ORACLE_THIN_SHARE <- 0.5    # THIN_EFFORT_SHARE
@@ -116,6 +119,7 @@ oracle_years <- function(b) {
   catch <- b[b$record_type == "catch" & !is.na(b$scientificName) &
                is.finite(b$individualCount) & b$individualCount > 0, , drop = FALSE]
   ck <- paste(catch$siteID, catch$plotID, as.character(catch$collectDate), sep = "|")
+  eff$record <- key %in% ck    # the plot-bout holds a carabid record (long ones too)
   catch <- catch[ck %in% key[!eff$long], , drop = FALSE]
   catch$year <- as.integer(format(as.Date(catch$collectDate), "%Y"))
   # species keys as in oracle_metrics: binomials, plus group names with no
@@ -147,13 +151,43 @@ oracle_years <- function(b) {
     sp_counts <- tapply(cy$individualCount[!is.na(cy$key)], cy$key[!is.na(cy$key)], sum)
     data.frame(year = y, trapnights_all = tn_all, trapnights = tn, long_bouts = sum(e$long),
                long_share = sum(e$trapnights[e$long]) / tn_all, individuals = ind,
-               cpn = if (tn > 0) 100 * ind / tn else NA_real_,
+               record_plot_bouts = sum(e$record),
+               cpn = if (tn > 0 && any(e$record)) 100 * ind / tn else NA_real_,
                rare50 = rare(as.numeric(sp_counts)))
   }))
-  out$unavailable <- out$long_share > ORACLE_LONG_SHARE
+  out$no_record <- out$record_plot_bouts == 0
+  out$unavailable <- out$long_share > ORACLE_LONG_SHARE | out$no_record
   out$thin <- out$unavailable | out$trapnights < ORACLE_THIN_SHARE * stats::median(out$trapnights)
   out
 }
+
+# The oracle's own year rules on a made-up bundle, expected values written by
+# hand: three plots a year, one bout, four traps open 14 days (56 trap-nights a
+# plot-bout, 168 a year). 2016 has no catch row in any plot-bout, so it has no
+# rate; 2017 has one beetle in one plot-bout and keeps 100 x 1 / 168; 2018 has
+# 75 beetles, 100 x 75 / 168. Fails if the oracle ever rates an unsorted year as
+# zero, or drops a year that holds one beetle.
+local({
+  yrs <- rep(2016:2018, each = 3)
+  anchors <- data.frame(siteID = "TEST", plotID = rep(c("P1", "P2", "P3"), 3),
+                        collectDate = as.Date(sprintf("%d-07-15", yrs)), record_type = "effort",
+                        scientificName = NA_character_, taxonRank = NA_character_,
+                        individualCount = 0, trapnights = 56, traps_sampled = 4,
+                        stringsAsFactors = FALSE)
+  catches <- data.frame(siteID = "TEST", plotID = c("P2", "P1", "P2", "P3"),
+                        collectDate = as.Date(c("2017-07-15", rep("2018-07-15", 3))),
+                        record_type = "catch",
+                        scientificName = c("Carabus nemoralis", "Pterostichus melanarius",
+                                           "Harpalus pensylvanicus", "Carabus nemoralis"),
+                        taxonRank = "species", individualCount = c(1, 30, 25, 20),
+                        trapnights = 56, traps_sampled = 4, stringsAsFactors = FALSE)
+  fy <- oracle_years(rbind(anchors, catches))
+  ok <- !is.null(fy) && identical(fy$year, 2016:2018) && all(fy$trapnights == 168) &&
+    identical(fy$no_record, c(TRUE, FALSE, FALSE)) && identical(fy$unavailable, c(TRUE, FALSE, FALSE)) &&
+    is.na(fy$cpn[1]) && isTRUE(abs(fy$cpn[2] - 100 / 168) < 1e-12) &&
+    isTRUE(abs(fy$cpn[3] - 7500 / 168) < 1e-12) && identical(fy$thin, c(TRUE, FALSE, FALSE))
+  if (!ok) note("oracle fixture: a year with no carabid record must have no rate, and a year with one beetle must keep 100 x 1 / 168")
+})
 oracle <- list()
 oracle_y <- list()
 
@@ -214,10 +248,11 @@ cat(sprintf("bundles: %d files, %d rows, %d opportunity anchors, %d catch rows\n
 
 # ---- ceilings on what the long-deployment rule leaves out --------------------
 # Measured on RELEASE-2026: 299 of 33,550 plot-bouts (0.9%) were left open more
-# than 21 days, and 8 site-years have no rate. A rise past these ceilings means
-# the rule is catching normal bouts or NEON changed how it records trap days:
-# stop and read the data before publishing. Provisional bounds, for the rung
-# specialist (cara) to confirm.
+# than 21 days, and 10 site-years have no rate: 8 for long deployments, and DSNY
+# and OSBS 2013 with no carabid record in any plot-bout. A rise past these
+# ceilings means the rule is catching normal bouts or NEON changed how it records
+# trap days: stop and read the data before publishing. Provisional bounds, for
+# the rung specialist (cara) to confirm.
 LONG_BOUT_CEILING <- 0.02      # share of all plot-bouts
 UNAVAILABLE_CEILING <- 0.05    # share of all site-years
 if (length(oracle)) {
@@ -309,6 +344,9 @@ if (inherits(precomputed, "error") || !is.list(precomputed)) {
         isTRUE(all.equal(as.numeric(have$trapnights), want$trapnights)) &&
         all(as.integer(have$long_bouts) == want$long_bouts) &&
         isTRUE(all.equal(as.numeric(have$individuals), want$individuals)) &&
+        identical(as.logical(have$no_record), want$no_record) &&
+        identical(is.na(as.numeric(have$cpn)), is.na(want$cpn)) &&
+        all(abs(as.numeric(have$cpn) - want$cpn) <= 1e-9, na.rm = TRUE) &&
         identical(as.logical(have$unavailable), want$unavailable) &&
         identical(as.logical(have$thin), want$thin)
       if (!isTRUE(ok)) {

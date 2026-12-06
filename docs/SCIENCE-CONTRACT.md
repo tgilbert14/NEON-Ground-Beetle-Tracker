@@ -58,6 +58,19 @@ For an eligible scope:
   rate: CLBJ, DSNY, JERC, ORNL, OSBS, SERC and TALL in 2020 (COVID-19) and YELL in
   2022 (the Yellowstone flood). The trend leaves the point out and the effort
   table says "no rate".
+- A site-year in which no sampled plot-bout, long ones included, holds a carabid
+  record has no rate (lead decision 2026-12-06). The data cannot tell traps that
+  caught none from samples never sorted, so that zero is not confirmed. There is no
+  threshold: one beetle in one plot-bout keeps the year's rate. RELEASE-2026 has two
+  such years, DSNY 2013 (68 plot-bouts, 3,654 trap-nights in the rate) and OSBS 2013
+  (49 plot-bouts, 2,506 trap-nights), which read 0.00 before. The rule lives in
+  `beetle_site_years()` (`no_record`, reason `NO_RECORD_REASON` in `R/helpers.R`),
+  and the trend, its verdict, the driver card, the effort table and the Atlas feed
+  all read it there. The chart bands the year with its note. The pooled rates (the site
+  rate, species and month rates, detection frequency and indicator fidelity) still
+  count those plot-bouts as sampled with no catch: DSNY's site rate is 4.67 per 100
+  trap-nights with them and 5.10 without, OSBS's 4.39 and 4.62. Whether they leave
+  the pooled rates too is open (`docs/BUILD-TEST-HANDOFF.md`, 2026-12-06).
 - A site-year is thin when its trap-nights, after long deployments leave, are under
   half the site's median year. A thin year is drawn grey, keeps its value, and is
   left out of every trend fit and verdict.
@@ -82,7 +95,10 @@ For an eligible scope:
   ordination (Bray-Curtis, PCoA) and the indicator species use each species' catch
   per trap-night in each site-year or plot-year; the range map sizes its dots by
   catch per 100 trap-nights, with raw individuals in the tooltip; the site table
-  carries a catch per 100 trap-nights column. Site-years with no rate stay out.
+  carries a catch per 100 trap-nights column. Site-years with no rate stay out of
+  the ordination. The indicator values, the range map and the site table leave out
+  long-deployment plot-bouts, but still count the plot-bouts of a year with no
+  beetle record (DSNY and OSBS 2013) as sampled with no catch.
 - Indicator-species fidelity counts only plot-years with at least 5 bouts, said in
   one line under the table. A species is left out when a site whose fidelity cannot
   be assessed (no such plot-years; today only BARR) would outscore its best
@@ -165,8 +181,10 @@ own helpers, under the suite feed contract `neon-annual-signals-v1`:
   individuals (Hurlbert rarefaction, the Diversity tab's formula); NA below 50.
 - `effort` is the trap-nights behind the value; `thin` follows the thin and
   no-rate rules above. A value stays filled on a thin row wherever it can be
-  computed; it is NA only with no trap-nights left (YELL 2022) or under 50
-  individuals, and `note` says why.
+  computed; it is NA only with no trap-nights left (YELL 2022, TALL 2020), in a
+  year with no beetle record in any plot-bout (DSNY and OSBS 2013, where `effort`
+  still gives the year's trap-nights, long deployments left out), or under 50
+  individuals, and `note` says why. The feed's `thin_rule` attribute states the no-record rule.
 - Values are rounded to 6 decimals, and the attributes (`contract`, `product`,
   `release`, `data_through`, `thin_rule`, `signals`) carry no build date, so the
   same bundles always give an `identical()` object. `ci/test.sh` rebuilds the feed
@@ -228,5 +246,11 @@ own helpers, under the suite feed contract `neon-annual-signals-v1`:
     2020 has no rate and the site rate is 3.44 per 100 trap-nights; SERC 2020 and
     YELL 2022 have no rate; MLBS keeps its thin years out of the fit; HARV's
     Bray-Curtis distance is 0.276; Apenes iviei's GUAN fidelity is 7 (not 55); RMNP's
-    kept-plot ratio is 0.53; the eight no-rate site-years are exactly the audit's;
-    SRER 2021 activity in the Atlas feed is 5.14.
+    kept-plot ratio is 0.53; the no-rate site-years are the audit's eight plus DSNY
+    and OSBS 2013, which have no rate in the app, the trend, the driver card and the
+    feed; no beetle_activity value the feed marks as not thin is zero; SRER 2021
+    activity in the Atlas feed is 5.14.
+11. A year with no carabid record in any plot-bout has no rate, and a year with one
+    beetle in one plot-bout keeps it: `scripts/test_annual_signals.R` (a made-up
+    site through the feed builder and the trend) and the oracle fixture in
+    `scripts/verify_bundle.R`.

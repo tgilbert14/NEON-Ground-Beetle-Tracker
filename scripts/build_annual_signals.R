@@ -17,18 +17,23 @@
 #                    50 species-level individuals (Hurlbert rarefaction, the
 #                    formula the Diversity tab draws); NA below 50 individuals
 #   value (num)    the rate or index, rounded to 6 decimals; filled wherever it
-#                  can be computed, thin or not, and a true zero stays 0. NA only
-#                  where the signal cannot be computed for a sampled year (no
-#                  trap-nights left after long deployments, or fewer than 50
-#                  species-level individuals); such a row is thin with a note
+#                  can be computed, thin or not. NA where the signal cannot be
+#                  computed for a sampled year (no trap-nights left after long
+#                  deployments, or fewer than 50 species-level individuals) and,
+#                  for beetle_activity, where no sampled plot-bout that year
+#                  holds a carabid record: the bundle cannot tell traps that
+#                  caught none from samples never sorted, so that zero is not
+#                  confirmed (NO_RECORD_REASON in R/helpers.R; lead decision
+#                  2026-12-06). Such a row is thin with a note
 #   unit (chr)     one string per signal; the rarefaction level is 50 at every
 #                  site, and the unit names it
 #   effort (num)   trap-nights behind the value (long deployments left out),
 #                  rounded to 6 decimals; the same catch feeds both signals
 #   effort_unit    "trap-nights"
 #   thin (lgl)     the site-year is under half the site's median trap-nights,
-#                  or long deployments gave more than half of its trap-nights
-#                  (no comparable rate in the app), or the value is NA
+#                  or long deployments gave more than half of its trap-nights,
+#                  or no sampled plot-bout holds a carabid record (no rate in
+#                  the app, beetle_site_years() `unavailable`), or the value is NA
 #   note (chr)     why a row is thin or NA, and any long deployments left out;
 #                  "" when there is nothing to say
 #
@@ -63,7 +68,9 @@ ANNUAL_SIGNALS_DEFS <- c(
 ANNUAL_SIGNALS_THIN_RULE <- paste(
   "A row is thin when its site-year's trap-nights, after leaving out plot-bouts whose traps stayed",
   "open more than 21 days, are under half the site's median year, when such long plot-bouts gave",
-  "more than half of its trap-nights, or when the signal cannot be computed for that year.")
+  "more than half of its trap-nights, when no sampled plot-bout that year holds a ground beetle",
+  "record (the data cannot tell traps that caught none from samples never sorted, so such a year",
+  "has no activity value), or when the signal cannot be computed for that year.")
 
 build_annual_signals <- function(sites = available_sites()) {
   rows <- list()
@@ -83,14 +90,21 @@ build_annual_signals <- function(sites = available_sites()) {
       notes <- character(0)
       if (thin && !is.na(sy$reason[i])) notes <- c(notes, sy$reason[i])
       nl <- as.integer(sy$long_bouts[i])
+      # "such" points back to the long-deployment reason, so only after it.
       if (nl > 0)
-        notes <- c(notes, if (isTRUE(sy$unavailable[i]))
+        notes <- c(notes, if (identical(sy$unavailable_why[i], "long"))
           sprintf("%d such plot-bout%s left out", nl, if (nl == 1) "" else "s")
         else sprintf("%d plot-bout%s with traps open more than %d days left out",
                      nl, if (nl == 1) "" else "s", LONG_DEPLOYMENT_DAYS))
-      act <- if (is.finite(tn) && tn > 0) 100 * sy$individuals[i] / tn else NA_real_
+      # A year with no carabid record in any plot-bout has no activity value
+      # (NO_RECORD_REASON, from beetle_site_years(), which the trend reads too).
+      no_record <- isTRUE(sy$no_record[i])
+      has_tn <- is.finite(tn) && tn > 0
+      act <- if (has_tn && !no_record) 100 * sy$individuals[i] / tn else NA_real_
       act_note <- notes
-      if (!is.finite(act)) act_note <- c(act_note, "no trap-nights left to rate")
+      if (!has_tn) act_note <- c(act_note, "no trap-nights left to rate")
+      else if (no_record && !identical(sy$unavailable_why[i], "no_record"))
+        act_note <- c(act_note, NO_RECORD_REASON)
       counts <- if (length(sp_year)) {
         yy <- sp[sp_year == y, , drop = FALSE]
         if (nrow(yy)) as.numeric(tapply(yy$individualCount, yy$scientificName, sum, na.rm = TRUE)) else numeric(0)

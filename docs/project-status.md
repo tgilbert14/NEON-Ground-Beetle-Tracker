@@ -35,7 +35,8 @@ GitHub Pages.
   *A. impuncticollis*.
 - [ ] **Sign the effort ceilings in `scripts/verify_bundle.R`** (cara): at most 2%
   of plot-bouts may be long deployments and at most 5% of site-years may have no
-  rate (RELEASE-2026: 0.89% and 8 of 393). Both are provisional until signed.
+  rate (RELEASE-2026: 0.89% and 10 of 393, the 8 long-deployment years plus DSNY
+  and OSBS 2013 with no beetle record). Both are provisional until signed.
 - [ ] **Name a cause for the 33 long deployments in 2021** at DELA, LENO, SJER,
   SOAP and TEAK (cara). They leave the rate like the others, but no NEON note
   explains them, so their sampling note says nothing about why.

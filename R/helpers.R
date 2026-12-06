@@ -179,6 +179,20 @@ LONG_SHARE_UNAVAILABLE <- 0.5
 # A site-year with fewer rate trap-nights than this share of the site's median
 # year is thin: drawn grey, left out of trend fits, correlations and rankings.
 THIN_EFFORT_SHARE <- 0.5
+# A site-year in which no sampled plot-bout holds a carabid record is not a
+# confirmed zero, so it has no rate (lead decision 2026-12-06, from the beetle
+# specialist's review of the Atlas feed). The bundle keeps carabid sorting rows
+# only, so it cannot tell traps that caught none from samples never sorted.
+# RELEASE-2026: DSNY 2013 (68 plot-bouts) and OSBS 2013 (49), July to
+# September, against 94 to 331 beetles in every later year at both sites. The
+# rule is general and has no threshold: one record in one plot-bout keeps the
+# year's rate. A year that already has no rate because of long deployments
+# keeps that reason (YELL 2022 has no record either). beetle_site_years() applies
+# it, and the trend, the PDF, the effort table, the dated notes and the Atlas
+# feed all read it from there.
+NO_RECORD_REASON <- paste(
+  "No ground beetle record in any trap this year, and the data cannot tell traps",
+  "that caught none from samples never sorted, so this year has no rate")
 
 days_per_trap <- function(trapnights, traps_sampled) {
   tn <- suppressWarnings(as.numeric(trapnights))
@@ -266,10 +280,19 @@ beetle_effort_eligible_catches <- function(d) {
 #   trapnights_all         every sampled plot-bout
 #   trapnights             plot-bouts in the rate (no long deployments)
 #   long_bouts, long_share long plot-bouts and their share of trapnights_all
-#   individuals, cpn       eligible catch and catch per 100 trapnights
-#   unavailable            long_share > LONG_SHARE_UNAVAILABLE (no comparable rate)
+#   individuals, cpn       eligible catch and catch per 100 trapnights (NA for a
+#                          year with no record, below)
+#   record_plot_bouts      sampled plot-bouts (long ones included) holding at
+#                          least one carabid record
+#   no_record              record_plot_bouts is 0: not a confirmed zero
+#                          (NO_RECORD_REASON)
+#   unavailable            no rate: long_share > LONG_SHARE_UNAVAILABLE, or
+#                          no_record; `unavailable_why` is "long" or "no_record"
+#                          (a long year keeps "long" when it has no record too)
 #   thin                   unavailable, or trapnights under THIN_EFFORT_SHARE of
 #                          the site's median year; `reason` says which
+# The median year counts every sampled year's rate trap-nights, a year with no
+# record included: its traps were set, so the thin floor does not move with it.
 beetle_site_years <- function(d) {
   pb <- beetle_plot_bouts(d)
   if (is.null(pb) || !nrow(pb)) return(NULL)
@@ -277,6 +300,10 @@ beetle_site_years <- function(d) {
   elig <- beetle_effort_eligible_catches(d)
   ey <- if (!is.null(elig) && nrow(elig))
     as.integer(format(as.Date(substr(as.character(elig$collectDate), 1, 10)), "%Y")) else integer(0)
+  # Which sampled plot-bouts hold any carabid record, eligible for a rate or not.
+  ca <- beetle_catches(d)
+  pb$has_record <- .plot_bout_key(pb) %in%
+    (if (!is.null(ca) && nrow(ca)) unique(.plot_bout_key(ca)) else character(0))
   rows <- lapply(yrs, function(y) {
     p <- pb[pb$year == y, , drop = FALSE]
     per_bout <- tapply(p$plotID, as.character(p$collectDate), function(x) length(unique(x)))
@@ -295,21 +322,27 @@ beetle_site_years <- function(d) {
                max_days_per_trap = suppressWarnings(max(p$days_per_trap, na.rm = TRUE)),
                individuals = ind,
                cpn = if (tn > 0) 100 * ind / tn else NA_real_,
+               record_plot_bouts = sum(p$has_record),
                stringsAsFactors = FALSE)
   })
   out <- do.call(rbind, rows)
   out$max_days_per_trap[!is.finite(out$max_days_per_trap)] <- NA_real_
-  out$unavailable <- out$long_share > LONG_SHARE_UNAVAILABLE
+  out$no_record <- out$record_plot_bouts == 0L
+  out$cpn[out$no_record] <- NA_real_
+  long_unavailable <- out$long_share > LONG_SHARE_UNAVAILABLE
+  out$unavailable <- long_unavailable | out$no_record
+  out$unavailable_why <- ifelse(long_unavailable, "long", ifelse(out$no_record, "no_record", NA_character_))
   floor_tn <- THIN_EFFORT_SHARE * stats::median(out$trapnights)
   out$floor_trapnights <- floor_tn
   out$thin <- out$unavailable | out$trapnights < floor_tn
-  out$reason <- ifelse(out$unavailable,
+  out$reason <- ifelse(long_unavailable,
     sprintf("%.0f%% of trap-nights came from traps left open more than %d days", 100 * out$long_share, LONG_DEPLOYMENT_DAYS),
+    ifelse(out$no_record, NO_RECORD_REASON,
     ifelse(out$thin,
       sprintf("%s trap-nights, under half this site's median year (%s)",
               formatC(round(out$trapnights), format = "d", big.mark = ","),
               formatC(round(2 * floor_tn), format = "d", big.mark = ",")),
-      NA_character_))
+      NA_character_)))
   tibble::as_tibble(out)
 }
 
@@ -719,6 +752,10 @@ annual_trend <- function(d, sy = NULL) {
   if (is.null(sy) && has_eff) sy <- tryCatch(beetle_site_years(d), error = function(e) NULL)
   i <- if (!is.null(sy) && nrow(sy)) match(m$year, sy$year) else rep(NA_integer_, nrow(m))
   m$unavailable <- has_eff & (if (is.null(sy)) FALSE else sy$unavailable[i] %in% TRUE)
+  # A year with no carabid record in any plot-bout (NO_RECORD_REASON) is one of
+  # the unavailable years; its reason is named apart from thin trapping.
+  m$no_record <- has_eff & (if (is.null(sy) || !"unavailable_why" %in% names(sy)) FALSE
+                            else sy$unavailable_why[i] %in% "no_record")
   m$thin <- has_eff & (if (is.null(sy)) FALSE else sy$thin[i] %in% TRUE)
   m$thin_reason <- if (is.null(sy) || !has_eff) NA_character_ else sy$reason[i]
   m$cpn[m$unavailable] <- NA_real_
@@ -734,6 +771,7 @@ annual_trend <- function(d, sy = NULL) {
   attr(out, "n_fit") <- nrow(mf)
   attr(out, "years_thin") <- sort(as.integer(out$year[out$thin & !out$unavailable]))
   attr(out, "years_unavailable") <- sort(as.integer(out$year[out$unavailable]))
+  attr(out, "years_no_record") <- sort(as.integer(m$year[m$no_record & m$unavailable]))
   fit <- if (nrow(mf) >= 2) tryCatch(stats::lm(metric ~ year, data = mf), error = function(e) NULL) else NULL
   if (!is.null(fit) && nrow(mf) >= 3) {
     co <- summary(fit)$coefficients
@@ -867,11 +905,15 @@ trend_call <- function(t) {
   n_ex <- num("n_ex2023"); n_ex <- if (is.finite(n_ex)) as.integer(n_ex) else NA_integer_
   has2023 <- 2023L %in% fy
   sig_all <- is.finite(p) && p < 0.05
+  # years_thin: thin and no-rate years, named "too little comparable trapping";
+  # years_no_record: years with no carabid record in any plot-bout, named apart.
+  yn <- sort(as.integer(if (is.null(t)) NULL else attr(t, "years_no_record")))
   out <- list(n = n, kind = "fit", slope = slope, p = p, pct = pct, has2023 = has2023,
               sig_all = sig_all, clear = NA, rests_on_2023 = NA, masked_by_2023 = NA,
               p_ex2023 = p_ex, slope_ex2023 = slope_ex, n_ex2023 = n_ex,
-              years_thin = sort(c(as.integer(if (is.null(t)) NULL else attr(t, "years_thin")),
-                                  as.integer(if (is.null(t)) NULL else attr(t, "years_unavailable")))))
+              years_thin = setdiff(sort(c(as.integer(if (is.null(t)) NULL else attr(t, "years_thin")),
+                                          as.integer(if (is.null(t)) NULL else attr(t, "years_unavailable")))), yn),
+              years_no_record = yn)
   slope_core <- num("slope_core"); p_core <- num("p_core")
   n_core <- num("n_core"); n_core <- if (is.finite(n_core)) as.integer(n_core) else 0L
   yp <- if (is.null(t)) NULL else attr(t, "years_partial")
@@ -954,15 +996,21 @@ trend_partial_note <- function(tc) {
 
 # "Years with too little comparable trapping (here: 2020) are shown in grey and
 # left out of the fit." Thin and unavailable years (beetle_site_years()); NULL
-# when every year counts. Shared by the in-app verdict and the PDF (which has
-# no chart, so `grey = FALSE` drops the colour).
+# when every year counts. A year with no carabid record in any plot-bout gets
+# its own sentence: "Years with no ground beetle record in any trap (here:
+# 2013) have no rate and are left out of the fit." Shared by the in-app verdict
+# and the PDF (which has no chart, so `grey = FALSE` drops the colour).
 trend_thin_note <- function(tc, grey = TRUE) {
+  named <- function(y) if (length(y) > 3) paste(paste(y[1:3], collapse = ", "), "and others")
+                       else paste(y, collapse = ", ")
   yt <- sort(unique(as.integer(tc$years_thin)))
-  if (!length(yt)) return(NULL)
-  yrs <- if (length(yt) > 3) paste(paste(yt[1:3], collapse = ", "), "and others")
-         else paste(yt, collapse = ", ")
-  sprintf("Years with too little comparable trapping (here: %s) are %sleft out of the fit.",
-          yrs, if (grey) "shown in grey and " else "")
+  yn <- sort(unique(as.integer(tc$years_no_record)))
+  out <- c(
+    if (length(yt)) sprintf("Years with too little comparable trapping (here: %s) are %sleft out of the fit.",
+                            named(yt), if (grey) "shown in grey and " else ""),
+    if (length(yn)) sprintf("Years with no ground beetle record in any trap (here: %s) have no rate and are left out of the fit.",
+                            named(yn)))
+  if (length(out)) paste(out, collapse = " ") else NULL
 }
 
 # Stable species -> color map so a species is the same color everywhere.
@@ -1285,7 +1333,9 @@ beetle_qc <- function(d) {
   n_caught <- as.numeric(caught[.plot_bout_key(lp)]); n_caught[is.na(n_caught)] <- 0
   normal <- pb$days_per_trap[!pb$long]
   med <- if (length(normal) && any(is.finite(normal))) stats::median(normal, na.rm = TRUE) else NA_real_
-  lost <- if (!is.null(sy)) sy$year[sy$unavailable %in% TRUE] else integer(0)
+  # Years that lost their rate to long deployments, not to a missing record.
+  lost <- if (is.null(sy)) integer(0) else if ("unavailable_why" %in% names(sy))
+    sy$year[sy$unavailable_why %in% "long"] else sy$year[sy$unavailable %in% TRUE]
   title <- sprintf("%d plot-bout%s left open more than %d days", nrow(lp),
                    if (nrow(lp) == 1) "" else "s", LONG_DEPLOYMENT_DAYS)
   detail <- paste0(

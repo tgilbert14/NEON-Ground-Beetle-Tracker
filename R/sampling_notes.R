@@ -47,23 +47,31 @@ SAMPLING_NOTES_DOCUMENTED <- rbind(
 
 # Rows measured in the bundle, from the precomputed site-year table (global.R,
 # NATIONAL_INDEX$site_years) and the site index (kept_ratio, kept_plots).
-#  * every site-year with a long deployment: a gap when the year has no rate,
-#    a method note when only some plot-bouts were left out. The wording is the
-#    effort audit's (December 2026); the cause is named only where NEON
-#    documents a disruption that year (COVID-19 in 2020, the Yellowstone flood
-#    in 2022), and no 2020 long deployment was collected before March 23, 2020.
+#  * every site-year with a long deployment: a gap when long deployments leave
+#    the year with no rate, a method note when only some plot-bouts were left
+#    out. The wording is the effort audit's (December 2026); the cause is named
+#    only where NEON documents a disruption that year (COVID-19 in 2020, the
+#    Yellowstone flood in 2022), and no 2020 long deployment was collected
+#    before March 23, 2020.
+#  * every site-year with no carabid record in any plot-bout (NO_RECORD_REASON,
+#    R/helpers.R): a gap, unless long deployments already took its rate
 #  * the 2023 kept-plot ratio, where it falls outside KEPT_RATIO_BAND
 measured_sampling_notes <- function(site_years, site_index = NULL,
                                     release = "NEON bundle", release_url = SAMPLING_NOTES_PRODUCT_URL) {
   rows <- list()
   src <- sprintf("Measured in the %s bundle", release)
+  # Why a year has no rate: "long" or "no_record" (a table from before the
+  # no-record rule has only the long-deployment kind).
+  why <- if (is.null(site_years)) character(0) else if ("unavailable_why" %in% names(site_years))
+    site_years$unavailable_why else ifelse(site_years$unavailable %in% TRUE, "long", NA_character_)
   if (!is.null(site_years) && nrow(site_years) && "long_bouts" %in% names(site_years)) {
     ly <- site_years[site_years$long_bouts > 0, , drop = FALSE]
+    ly_why <- why[site_years$long_bouts > 0]
     for (i in seq_len(nrow(ly))) {
       s <- ly$siteID[i]; y <- ly$year[i]
       cause <- if (y == 2020L) " (COVID-19)"
                else if (identical(s, "YELL") && y == 2022L) " (the Yellowstone flood)" else ""
-      if (isTRUE(ly$unavailable[i])) {
+      if (identical(ly_why[i], "long")) {
         rows[[length(rows) + 1L]] <- .note_row(s, sprintf("%d-01-01", y), sprintf("%d-12-31", y), "gap",
           sprintf("%d: long deployments, no rate", y),
           sprintf("Most trap-nights in %d (%.0f%%) came from traps open more than 3 weeks%s; catch from those traps is not comparable, so %d has no rate.",
@@ -77,6 +85,17 @@ measured_sampling_notes <- function(site_years, site_index = NULL,
                   y, cause),
           src, release_url)
       }
+    }
+  }
+  if (!is.null(site_years) && nrow(site_years)) {
+    ny <- site_years[why %in% "no_record", , drop = FALSE]
+    for (i in seq_len(nrow(ny))) {
+      y <- ny$year[i]
+      rows[[length(rows) + 1L]] <- .note_row(ny$siteID[i], sprintf("%d-01-01", y), sprintf("%d-12-31", y), "gap",
+        sprintf("%d: no beetle record, no rate", y),
+        sprintf("No trap has a ground beetle record in %d, and the data cannot tell traps that caught none from samples never sorted, so %d has no rate.",
+                y, y),
+        src, release_url)
     }
   }
   if (!is.null(site_index) && nrow(site_index) && "kept_ratio" %in% names(site_index)) {
