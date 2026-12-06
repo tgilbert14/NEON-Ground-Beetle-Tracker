@@ -57,6 +57,80 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-06 10:50 MST - the site load runs before the plots (setter priority), draft PR candidate / [Claude]
+
+- **Scope:** branch `fix/setter-priority` from `main` @ `7bacf9d` in its own worktree,
+  following `neon-polish-2026-12/BATCH-2026-12-06-RULES.md` and the lead's
+  setter-priority brief. `server.R` gives `observeEvent(input$site, ...)` (line 232)
+  `priority = 100` and a comment; `scripts/test_setter_priority.R` is new and runs from
+  `ci/test.sh`; the `server.R` checksum in `manifest.json` is rewritten. No statistic,
+  estimator, QC rule, schema, bundle or index changed; no NEON request. Driver package
+  decision: NONE (no Driver artifact or contract changed).
+- **Why:** Shiny 1.14's browser refuses a whole flush ("... is in an unexpected state
+  of: 'invalidated'") when an observer at priority 0 writes a reactive value that an
+  output reads beside the observer's own trigger, and the browser reported that output
+  hidden in the same message. Water Chemistry, Small Mammal and the Atlas took
+  priority 100 for it. Here the site observer calls `load_site()`, which writes
+  `rv$data`, `rv$siteCode`, `rv$pal` and `rv$env`, and `hillPlot` (1123), `trendPlot`
+  (1294) and `seasonPlot` (1772) read those beside `input$site`. Shiny runs equal
+  priorities in the string order of their context ids, so on `main` which one ran
+  first depended on how many contexts the session had made.
+- **Against the brief:** `seasonPlot` also reads `input$site` in its default pooled
+  curve (line 1826, the label `input$site %||% "this site"`), not only in compare mode.
+  `trendPlot` reads `rv$siteCode %||% input$site` (line 1300) but never takes the
+  `input$site` dependency at runtime: `req(rv$data)` stops it before a first load, and
+  `rv$siteCode` is never reset. The same change covers both.
+- **The check:** `scripts/test_setter_priority.R` parses `server.R`, finds what
+  `load_site()` writes, the outputs that read one of those values beside an input, and
+  every `observeEvent` that calls `load_site()`; one whose trigger such an output reads
+  must run above priority 0. With `main`'s `server.R` it fails (exit 1, "calls
+  load_site() before hillPlot, seasonPlot, trendPlot run (priority 0 by default, needs
+  above 0)"); it also fails with an explicit `priority = 0`, and with priority 100 on
+  the compare picker's observer (line 113) instead. On the branch its 6 checks pass.
+- **Measured, `main` against the branch** (macOS 27.2.1 arm64, R 4.5.2, shiny 1.14.0,
+  Playwright 1.62.1, Chromium 151; `main` from `git archive`, the branch differing only
+  in `server.R`; local app with `GBT_LIVE=0` and no token; 0 NEON requests):
+  - Phone probe, 6 sessions each (4 at 390 px, 2 at 1440 px; a picker load or a cold
+    `?site=SRER`, then Explore HARV): 6 of 6 ok on both, 0 refused flushes, 0 outputs
+    run twice in a flush, 12 of 12 loads named, 0 console errors, `?site=` kept.
+    `siteBio` ran before the load in 7 of 12 load flushes on `main` and 0 of 12 on the
+    branch. Click to hero, median: first load 535 and 544 ms, switch 551.5 and 545.5 ms.
+  - Run counts in the browser at 390 and 1440 px, compare on (HARV) and off, on the
+    Diversity, Seasonality and Trends tabs, switching by How it works then Surprise me
+    and by Change site then the State select (24 switches each): `hillPlot`,
+    `seasonPlot` and `trendPlot` ran once in every flush and never before the load, on
+    both; the tab, the compare site and `?site=` were kept every time; 0 console errors.
+  - `shiny::testServer` with the context id counter moved on by 0 to 95,000 before the
+    switch: on `main` with compare on, `hillPlot` and `seasonPlot` ran twice at 3,000
+    and 60,000, the first run before the load; with compare off, `seasonPlot` ran twice
+    at 3,000. On the branch every plot ran once in all 21 cases and no output ran
+    before the load.
+  - Tab probe: cold 9 of 9 and switch 3 of 3 tabs kept on both. Nine combined-input
+    cases (a restore and the boot site in one message, either order; a site change with
+    Explore or Load in one message) gave the same loads on both.
+  - Static scan of the whole app: one observer flagged on `main` (this one), none on
+    the branch.
+- **Other observers on `input$site` or on what `load_site()` writes:** the compare
+  picker (113) now always runs after the load and sends the same update; the map ring
+  (`observeEvent(rv$siteCode)`) and the dredge toggle always ran after it; `siteBio`
+  and `biogeoVerdict` now run after it and read nothing it writes; `restore_site`,
+  `siteExplore` and `loadBtn` have other triggers; the chart-width observers (100) and
+  `commNarrow` (99) read only widths from the browser. Ground Beetle has no count-ups
+  and moves no focus after a load (the active element stayed `BODY` on both).
+- **Commands and results:** `BOOT_PORT=7546 bash ci/local.sh` PASS (climate test 86
+  passed and 5 skipped; restore contracts; setter priority 6 passed; index drift;
+  `verify_bundle.R` 47 bundles and 101,365 rows; digest `7ff6503ecf35` from R and from
+  the shell, `main` is `b474336ea59b`; boot; manifest 118 files).
+- **Not verified:** the deployed Connect app; WebKit, Firefox and real phones; a
+  refused flush on `main` in a browser (no path a person can take was found that
+  reports `hillPlot` or `seasonPlot` hidden in the same message as a site change: the
+  site selects sit on the splash, which hides the tabs one message earlier); the
+  double run in a browser (only `testServer` with the counter moved on shows it);
+  clearing compare from its dropdown (the probe did not find "(no comparison)" in the
+  list; not checked further).
+- **Next action:** the lead reviews the draft PR; a person merges it, and `live` waits
+  for digest `7ff6503ecf35`.
+
 ## 2026-12-05 21:00 MST - climate layer 2026-12-3 and steadied chart widths, draft PR candidate / [Claude]
 
 - **Scope:** branch `drivers/2026-12-3` from `main` @ `c752f7a` in its own worktree,
