@@ -23,6 +23,8 @@ FILES=(
   "data/precomputed.rds"
   "data/search_index.rds"
   "data/release.rds"
+  "data/climate.rds"
+  "data/driver_priors.csv"
 )
 # Then every data/env/*.rds bundle, sorted by name in C order (matches
 # DDL_DIGEST_FILES in global.R).

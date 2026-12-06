@@ -315,13 +315,16 @@ BUNDLE_RELEASE <- tryCatch(readRDS(file.path("data", "release.rds")), error = fu
 # hex of each file below, in this order, with no separators and no newline; a
 # missing file contributes the literal "missing". scripts/build_digest.sh prints
 # the same value from a shell, so a deployed build can be matched to a commit.
-# Keep this list and the array in scripts/build_digest.sh identical. After the
-# fixed list come every data/env/*.rds bundle, sorted by name in C order (the
-# Small Mammal sync step can change them).
+# Keep this list and the array in scripts/build_digest.sh identical. The climate
+# card reads data/climate.rds and data/driver_priors.csv beside R/climate.R, so a
+# deploy that lost either shows a different digest. After the fixed list come
+# every data/env/*.rds bundle, sorted by name in C order (the Small Mammal sync
+# step can change them).
 DDL_DIGEST_FILES <- c("global.R", "ui.R", "server.R", "R/helpers.R", "R/map_picker.R",
                       "R/report_pdf.R", "R/sampling_notes.R", "R/climate.R", "R/site_metadata.R",
                       "www/styles.css", "www/pincards.js", "data/precomputed.rds",
                       "data/search_index.rds", "data/release.rds",
+                      "data/climate.rds", "data/driver_priors.csv",
                       file.path("data/env", sort(list.files("data/env", pattern = "[.]rds$"),
                                                  method = "radix")))
 DDL_BUILD <- local({
