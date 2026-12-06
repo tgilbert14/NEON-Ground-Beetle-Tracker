@@ -57,6 +57,104 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-06 16:50 MST - pooled numbers leave out a year with no beetle record (DSNY and OSBS 2013), draft PR / [Claude]
+
+- **Scope:** the lead's step 2, decision 1 as option A: branch `fix/no-record-pooled-rule`
+  from `main` @ `dbd07ce` (PR #42 merged) in its own worktree, under
+  `neon-polish-2026-12/BATCH-2026-12-06-RULES.md` and `GB-FOLLOWUP-BRIEF.md`. The rule
+  lives in one place, `beetle_plot_bouts()` (`has_record`, `no_record`).
+  `beetle_confirmed_plot_bouts()` leaves out the plot-bouts of a site-year with no carabid
+  record, `beetle_rate_plot_bouts()` reads it and also leaves out long deployments, and
+  every pooled view and the trend's season calendar read one of the two;
+  `beetle_site_years()` reads the same columns. Changed: `R/helpers.R`, `R/report_pdf.R`
+  (the method line), `server.R` (the export README and an About line), `global.R`
+  (`PRECOMP_SCHEMA` 4), `data/precomputed.rds` (site index, species-by-site table and
+  indicators rebuilt; the ordination and site-years kept from the committed Linux-built
+  file), `data/search_index.rds`, `scripts/build_search_index.R` (comments),
+  `scripts/verify_bundle.R`, `scripts/test_helpers.R`, `scripts/test_annual_signals.R`,
+  `docs/SCIENCE-CONTRACT.md`, `docs/DATA-TAKEAWAYS.md`, `README.md`,
+  `docs/DRIVER-KNOWLEDGE-PACKAGE.md` (addendum, decision NONE), `manifest.json`. Site
+  bundles, the release (RELEASE-2026, <https://doi.org/10.48443/q9ne-6b77>) and the
+  workflows are unchanged. No NEON request, no token.
+- **Commands:** `Rscript --vanilla scripts/precompute.R`, then the committed ordination and
+  site-years put back (a scratch splice that stops if either moved; the Mac build differs
+  from them by at most 2.8e-15); `Rscript --vanilla scripts/build_search_index.R`;
+  `GBT_ANNUAL_SIGNALS_OUT=<tmp> Rscript --vanilla scripts/build_annual_signals.R` three
+  times; `scripts/check_index_drift.R`, `scripts/test_helpers.R`,
+  `scripts/test_annual_signals.R`, `scripts/verify_bundle.R`; `node ci/manifest.mjs fix`;
+  `BOOT_PORT=7791 bash ci/local.sh`.
+- **The Atlas feed does not move:** each of the three builds is byte-identical to the file
+  on `dbd07ce` (`cmp` clean, md5 `593ff6078ba8a03e9335fac5d2c0b9c0`). The site-years are
+  identical at all 47 sites.
+- **Before and after** (`dbd07ce`, then this branch):
+  - DSNY: site rate 4.67 to 5.10 per 100 trap-nights (43,405 to 39,751 trap-nights in the
+    rate; the trap-night tile stays 48,721). *Pasimachus sublaevis* 2.04 to 2.23 per 100
+    trap-nights, detected in 34.7% to 37.4% of 923 to 856 plot-bouts. Monthly rates Jul
+    4.07 to 4.88, Aug 4.54 to 5.46, Sep 7.54 to 9.47; Mar to Jun and Oct unchanged.
+    Accumulation over 964 to 896 plot-bouts (37 species either way). Season calendar: core
+    months Jun to Sep become May to Sep, 2021 (no May bout) becomes a partial season, and the
+    season check reads p = 0.28, was 0.17. Monthly driver scan: r +0.40 either way,
+    permutation p 0.70 to 0.82.
+  - OSBS: 4.39 to 4.62 (49,592 to 47,086; tile 52,928). *Pasimachus strenuus* 1.56 to
+    1.64. Detection over 1,044 to 995 plot-bouts. Jul 4.73 to 5.32, Aug 4.16 to 4.69, Sep
+    4.43 to 4.81. Accumulation over 1,064 to 1,015 (58 species). The season calendar
+    (Apr to Sep) and the trend paragraph do not change. Driver scan permutation p 0.34 to
+    0.41.
+  - YELL: accumulation over 224 to 214 plot-bouts (its 2022 has no record and all 10 of its
+    plot-bouts were long, so already out of every rate). Nothing else at YELL moves.
+  - Indicators: 36 of 506 rows move, 20 at DSNY and OSBS and 16 at ten other sites by 0.4
+    or less; *Oxycrepis crenata* moves from TALL to OSBS (3.6 at both). The largest move is
+    *Pasimachus sublaevis* at DSNY, 66.2 to 74.5 (fidelity 77% to 86%). On the national
+    table's first page it takes row 12 from *Anisodactylus rusticus* (STER, 70.6), the one
+    change SRER shows.
+  - Site table: DSNY 4.67 to 5.10, OSBS 4.39 to 4.62; the other 45 rows unchanged (read from
+    the rendered table).
+  - Search index: trap-nights on the 118 DSNY and OSBS taxon rows and activity-density on 25
+    of them; 4 rows re-sort within *Carabidae sp.* and *Dicaelus elongatus*, where a DSNY or
+    OSBS row now outranks an ORNL or SOAP row. No other value changes.
+  - Unchanged: the trap-night totals, the yearly series, every trend verdict but DSNY's
+    season-check p, the site-years, the ordination (377 points) and the feed.
+- **For the lead, against the acceptance line:** DSNY's verdict keeps its words ("... but it
+  does not hold up when years with a partial season and 2023 are left out (p = 0.28)"), and
+  the paragraph under it gains the app's usual line for a partial year, "Years with a
+  partial season (here: 2021) are left out of the season check."; the 2021 hover gains
+  "Partial season: left out of the season check", and the PDF's trend paragraph gains the
+  same line. It follows from 2021's partial status. Left in; options in the pull request.
+- **A test changed meaning:** the made-up site in `scripts/test_helpers.R` that was sampled
+  and caught nothing kept "a real zero catch rate". With no carabid record in any year it
+  now keeps its trap-nights and has no rate, as the contract says.
+- **Checks that fail on the old code** (this branch's test files and `verify_bundle.R` run
+  in an archive of `dbd07ce`, with `assert()` rewritten to collect every failure):
+  `scripts/test_helpers.R`, 20 assertions (the pooled block at DSNY, OSBS and YELL, the
+  season check, fidelity, the range map, the made-up site's missing rate);
+  `scripts/test_annual_signals.R`, 3 (the made-up site's pooled rate 100 x 78 / 504,
+  detection and accumulation over 9 plot-bouts, the July rate and 2016's
+  season-standardised value); `scripts/verify_bundle.R` on `dbd07ce`'s indexes, 6 problems
+  (DSNY and OSBS `trapnights_rate` and `cpn`, the species-by-site and search-index
+  trap-nights); and this branch's `verify_bundle.R` with `dbd07ce`'s oracle function stops
+  on the fixture ("the pooled rate must leave out a year with no carabid record (100 x 76 /
+  336, not / 504)").
+- **Browser** (Playwright Chromium; `dbd07ce` and this branch side by side from local
+  copies, `GBT_LIVE=0`, NEON hosts blocked): DSNY, OSBS, SRER and YELL at 390 and 1440 px,
+  16 sessions, 0 console errors, no 0-width widget, no element wider than the viewport.
+  What changed matches the indexes: at DSNY and OSBS the overview line, community bars,
+  detection, accumulation, the driver-scan header, the monthly chart and heatmap and the
+  indicator page, and at DSNY the trend paragraph and a hollow 2021; at SRER the indicator
+  page only; at YELL the accumulation curve and the indicator page. Downloads at 1440 px:
+  the CSV zip changes only in `README.txt` (its time stamp and 4 method lines); the PDF
+  changes as the app does, and its method paragraph gains a line at every site, which
+  shortens the closing chart by that line.
+- **Seen, not changed:** on page 2 of the PDF the closing chart covers the provenance footer
+  when the page is full, both lines at DSNY and the first at OSBS, on `dbd07ce` and on this
+  branch alike (`R/report_pdf.R`, `season_h` has a 1.6 in floor and the footer is drawn
+  before the chart). A fix: reserve the footer's height in `season_h` and move the chart to
+  page 3 when less than 1.6 in is left.
+- **Local:** `BOOT_PORT=7791 bash ci/local.sh` passed with the phone session.
+- **Not verified:** the deployed app (Connect publishes on merge), WebKit and Firefox, a
+  real phone.
+- **Next action:** the lead rules on DSNY's partial-season line and merges, or asks for a
+  change. The compare picker waits for its own change.
+
 ## 2026-12-06 15:50 MST - the 2018 trap cut named in the Atlas feed too, PR #42 / [Claude]
 
 - **Scope:** the lead's step 1 on `fix/no-record-pooled` after `f801830`: the feed names
