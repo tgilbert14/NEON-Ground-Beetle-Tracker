@@ -222,13 +222,20 @@ function(input, output, session) {
   # The skip applies only to the boot default: if a deep link or remembered-site
   # restore (rv$restoreReq) lands first, the first input$site change IS that request
   # and loads, whichever message arrives first.
+  # Priority 100 runs this load before the outputs. hillPlot, seasonPlot and
+  # trendPlot read input$site beside rv$data, which load_site() sets; at priority 0
+  # Shiny ran a plot or this observer first by chance, and a plot that ran first was
+  # invalidated again in the same flush. If the browser had reported that plot
+  # hidden in the same message, its first value still went out and Shiny 1.14's
+  # browser refused the whole flush (Water Chemistry on a phone, 2026-12-06).
+  # scripts/test_setter_priority.R keeps it above 0.
   observeEvent(input$site, {
     if (!isTRUE(rv$siteReady)) {
       rv$siteReady <- TRUE
       if (!identical(input$site, rv$restoreReq)) return(invisible())
     }
     load_site(input$site, snap = TRUE)
-  }, ignoreInit = TRUE, ignoreNULL = TRUE)
+  }, ignoreInit = TRUE, ignoreNULL = TRUE, priority = 100)
 
   # ---- the site-choice popup + "About this site" card ----------------------
   # Tapping a dot on the picker map no longer auto-loads. It opens a small popup
