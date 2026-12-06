@@ -117,8 +117,9 @@ scope_cap <- function(d) {
   tn <- tryCatch(effort_trapnights(d), error = function(e) NA_real_)
   tr <- tryCatch(rate_trapnights(d), error = function(e) NA_real_)
   dr <- range(d$date, na.rm = TRUE)
-  # The rates use the trap-nights left after long deployments; say so when the
-  # two totals differ, so a reader dividing by the caption gets the bar.
+  # The rates use the trap-nights left after long deployments and any year with
+  # no beetle record (rate_trapnights()); say so when the two totals differ, so a
+  # reader dividing by the caption gets the bar.
   used <- if (is.finite(tn) && is.finite(tr) && tr < tn)
     sprintf(" (%s in the rates)", format(round(tr), big.mark = ",")) else ""
   ascii(sprintf("NEON ground-beetle pitfall trapping  |  %s to %s  |  %s trap-nights%s",
@@ -262,7 +263,8 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL, si
     more_n <- nrow(spct) - nrow(sp_show)
     if (more_n > 0) y <- draw_para(sprintf("+ %d more species recorded", more_n), y, 9, PG$muted, 3)
     y <- draw_para(paste("Catch per 100 trap-nights (/100 TN) uses every valid collected trap opportunity except",
-      "traps left open more than 3 weeks. Detected is the share of sampled plot x bouts with a catch,",
+      "traps left open more than 3 weeks and the traps of a year with no beetle record in any trap.",
+      "Detected is the share of those plot x bouts with a catch,",
       "not detection-corrected occupancy; a plot x bout is 4 traps before 2018 and 3 after."), y, 8.5, PG$muted)
   } else y <- draw_para("No species-level identifications in this window.", y, 9.5, PG$muted)
 

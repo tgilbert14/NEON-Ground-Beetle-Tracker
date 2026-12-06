@@ -217,7 +217,9 @@ precompute_fingerprint <- function() {
 # 2: site_years (effort by site-year) and site_index kept_ratio / trapnights_rate.
 # 3: site_years record_plot_bouts, no_record and unavailable_why (a year with no
 #    carabid record in any plot-bout has no rate).
-PRECOMP_SCHEMA <- 3L
+# 4: site_index trapnights_rate and cpn, species_sites and indicators leave out
+#    the plot-bouts of a year with no carabid record (beetle_confirmed_plot_bouts()).
+PRECOMP_SCHEMA <- 4L
 
 build_national_index <- function() {
   sites <- available_sites()

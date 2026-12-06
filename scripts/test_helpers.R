@@ -346,13 +346,18 @@ assert(grepl("^which cannot be confirmed without the 2023 value", six_txt) &&
 
 # Sampled-zero site (effort rows, no carabid catch): community_table() is NULL
 # and the precomputed site_index row still builds, with zeros and no dominant.
+# Its one year has no carabid record in any plot-bout, so it is not a confirmed
+# zero (lead decision 2026-12-06): the trap-nights stay in the total and the
+# pooled rate, like the year's own rate, is missing. Before the pooled rule it
+# read 0 per 100 trap-nights.
 zero_row <- site_index_row(zero_d, "TEST")
 assert(nrow(zero_row) == 1L && zero_row$richness == 0L && zero_row$individuals == 0 &&
          zero_row$individuals_species == 0 && is.na(zero_row$dominant) &&
          identical(zero_row$years, 1L),
        "a sampled-zero bundle must give richness 0, individuals 0, no dominant, years from effort")
-assert(zero_row$trapnights == 20 && zero_row$cpn == 0,
-       "a sampled-zero site keeps its trap-nights and a real zero catch rate")
+assert(zero_row$trapnights == 20 && is.na(zero_row$trapnights_rate) && is.na(zero_row$cpn) &&
+         isTRUE(beetle_site_years(zero_d)$no_record),
+       "a sampled-zero site keeps its trap-nights and, with no carabid record, has no rate (was 0)")
 d_row <- site_index_row(d, "TEST")
 assert(d_row$trapnights == 20 && abs(d_row$cpn - 25) < 1e-10 && d_row$individuals == 9,
        "site_index cpn counts only eligible catch over the unique effort anchors")
@@ -630,6 +635,72 @@ for (s in names(nr_sys)) {
            identical(effort_table_display(nr_eb)$Status[nr_eb$year == 2013L], "no rate"),
          sprintf("the effort table marks %s 2013 as having no rate, with the reason", s))
 }
+
+# Pooled numbers follow the same rule (lead decision 2026-12-06, second step):
+# the plot-bouts of a year with no carabid record leave every pooled denominator
+# and count through beetle_confirmed_plot_bouts(), and the yearly series, the
+# site-years and the feed do not move. Before, DSNY and OSBS 2013 counted as
+# sampled with no catch in each of these.
+pooled <- list(
+  list(site = "DSNY", tn = 48721, rate_tn = 39751, was_tn = 43405, elig = 2029, n_samp = 856L, was_samp = 923L,
+       acc = 896L, was_acc = 964L, mon = 9L, mon_ind = 372, mon_tn = 3927, was_mon_tn = 4935,
+       months = month.abb[3:10], sp = "Pasimachus sublaevis", sp_ind = 216, fid = 86, was_fid = 77),
+  list(site = "OSBS", tn = 52928, rate_tn = 47086, was_tn = 49592, elig = 2176, n_samp = 995L, was_samp = 1044L,
+       acc = 1015L, was_acc = 1064L, mon = 7L, mon_ind = 434, mon_tn = 8159, was_mon_tn = 9181,
+       months = month.abb[3:11], sp = "Pasimachus strenuus", sp_ind = 154, fid = 79, was_fid = 71))
+pool_d <- list()
+for (pr in pooled) {
+  pd <- pool_d[[pr$site]] <- real_site(pr$site)
+  row <- site_index_row(pd, pr$site)
+  assert(row$trapnights == pr$tn && effort_trapnights(pd) == pr$tn && row$trapnights_rate == pr$rate_tn &&
+           near(row$cpn, 100 * pr$elig / pr$rate_tn),
+         sprintf("%s site rate: %d beetles over %d trap-nights, 2013 left out (was over %d); the trap-night total keeps 2013",
+                 pr$site, pr$elig, pr$rate_tn, pr$was_tn))
+  assert(attr(occupancy_table(pd), "n_samp") == pr$n_samp,
+         sprintf("%s detection frequency counts %d plot-bouts (was %d)", pr$site, pr$n_samp, pr$was_samp))
+  assert(nrow(accumulation_by_bout(pd)) == pr$acc,
+         sprintf("%s species accumulation runs over %d plot-bouts (was %d)", pr$site, pr$acc, pr$was_acc))
+  se <- seasonality(pd)
+  assert(near(se$cpn[se$mon == pr$mon], 100 * pr$mon_ind / pr$mon_tn),
+         sprintf("%s %s rate is %d beetles over %d trap-nights (was over %d)", pr$site, month.abb[pr$mon],
+                 pr$mon_ind, pr$mon_tn, pr$was_mon_tn))
+  pm <- phenology_matrix(pd)
+  assert(identical(month.abb[colSums(!is.na(pm$z)) > 0], pr$months) &&
+           identical(pm$z[pr$sp, month.abb[pr$mon]], round(100 * pr$sp_ind / pr$mon_tn, 2)),
+         sprintf("%s heatmap: %s in %s is %d over %d trap-nights (was over %d); the sampled months do not move",
+                 pr$site, pr$sp, month.abb[pr$mon], pr$sp_ind, pr$mon_tn, pr$was_mon_tn))
+  cs <- .beetle_cpn_series(pd)
+  assert(!is.null(cs) && nrow(cs) > 0 && !any(startsWith(cs$ym, "2013")),
+         sprintf("%s driver-scan series has no 2013 month (was 3)", pr$site))
+  ptr <- annual_trend(pd, sy = nr_sys[[pr$site]])
+  assert(is.na(ptr$cpn_core[ptr$year == 2013L]), sprintf("%s 2013 has no season-standardised value (was 0)", pr$site))
+}
+# The season calendar reads the same plot-bouts: at DSNY, 2013 no longer counts
+# as a year with effort, so May becomes a core month and 2021 (no May bout) a
+# partial season. The verdict keeps its words; its season-check p moves.
+dtc <- trend_call(annual_trend(pool_d$DSNY, sy = nr_sys$DSNY))
+assert(identical(as.integer(dtc$years_partial), 2021L) && dtc$n_core == 8L &&
+         identical(trend_fail_clause(dtc),
+                   "but it does not hold up when years with a partial season and 2023 are left out (p = 0.28)"),
+       "DSNY: 2021 is a partial season and the season check reads p = 0.28 in the same words (was no partial year, p = 0.17)")
+# Indicator fidelity counts plot-years with at least 5 collections; the 2013
+# plot-years held no record and leave it.
+piv <- indicator_species(dplyr::bind_rows(pool_d$DSNY, pool_d$OSBS))
+for (pr in pooled) {
+  r <- piv[piv$scientificName == pr$sp, ]
+  assert(nrow(r) == 1L && r$indicator_site == pr$site && r$fidelity == pr$fid,
+         sprintf("%s fidelity at %s is %d%% (was %d%%)", pr$sp, pr$site, pr$fid, pr$was_fid))
+}
+pss <- species_site_table(dplyr::bind_rows(pool_d$DSNY, pool_d$OSBS))
+assert(all(pss$trapnights[pss$siteID == "DSNY"] == 39751) && all(pss$trapnights[pss$siteID == "OSBS"] == 47086),
+       "the range map divides by the same pooled trap-nights as the site rate")
+# YELL 2022 has no record too, but all 10 of its plot-bouts were long and already
+# out of every rate: the site rate stays, the accumulation curve loses the 10.
+yell <- real_site("YELL")
+yrow <- site_index_row(yell, "YELL")
+assert(yrow$trapnights_rate == 8929 && attr(occupancy_table(yell), "n_samp") == 214L &&
+         nrow(accumulation_by_bout(yell)) == 214L,
+       "YELL: rate trap-nights 8,929 and detection over 214 plot-bouts unchanged; accumulation over 214 (was 224)")
 
 # ---- the site's stated climate driver (R/climate.R) --------------------------
 # The lead driver comes from the site's climate setting through the stated
