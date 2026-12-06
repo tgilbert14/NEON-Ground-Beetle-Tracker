@@ -325,17 +325,18 @@ stands (`CONTEXT` for composition and richness, `HOLD` for any annual series tha
 includes 2023). The feed is ready for the Atlas session; its switch should read a
 commit that carries this change. No Driver artifact byte changed.
 
-## 2026-12-06 MST - 2023 plot cut note addendum (`fix/no-record-pooled` draft PR)
+## 2026-12-06 MST - design-change notes addendum (`fix/no-record-pooled` draft PR)
 
 What changed for Driver use:
 
-- **Every 2023 row of the feed names the 2023 plot cut.** By the suite convention (a
-  note names a design change in its first year), both signals' 2023 rows at all 47 sites
-  carry "6 plots per site from 2023" in `note`, and at BARR, MOAB, ORNL, PUUM and RMNP
-  also the kept-plot ratio ("2023 plots: 0.53x the old rate" at RMNP). These are the
-  app's own labels from `R/sampling_notes.R`. Only those 94 `note` cells change; `value`,
-  `effort`, `thin` and the attributes do not. An Atlas that reads 2023 should read the
-  note.
+- **The feed names both network-wide design changes in their first year.** By the
+  suite convention, both signals' 2023 rows at all 47 sites carry "6 plots per site from
+  2023" in `note`, and at BARR, MOAB, ORNL, PUUM and RMNP also the kept-plot ratio
+  ("2023 plots: 0.53x the old rate" at RMNP); both signals' 2018 rows at the 45 sites
+  with a 2018 row carry "3 traps per plot from 2018". These are the app's own labels
+  from `R/sampling_notes.R`. Only those 184 `note` cells change; `value`, `effort`,
+  `thin` and the attributes do not. Per-trap-night effort absorbs the 2018 change and
+  not the 2023 one, so an Atlas that reads either year should read the note.
 - **The climate card's years, stated as they are.** The card tests every year the feed
   does not mark thin, 2023 and partial-season years included; only the trend verdict's
   checks leave them out. The docs used to say otherwise; the card did not change.

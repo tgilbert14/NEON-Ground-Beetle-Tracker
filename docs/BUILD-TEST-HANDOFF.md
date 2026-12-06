@@ -57,6 +57,32 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-06 15:50 MST - the 2018 trap cut named in the Atlas feed too, PR #42 / [Claude]
+
+- **Scope:** the lead's step 1 on `fix/no-record-pooled` after `f801830`: the feed names
+  the 2018 trap cut the way it names the 2023 plot cut. `SAMPLING_NOTES` holds two
+  network-wide design changes, 2018 and 2023; its only other network-wide row is the
+  2020 COVID gap, a gap and not a design change, which stays out. Changed:
+  `scripts/build_annual_signals.R` (`DESIGN_MARK_YEARS`, `design_mark_note()`; the builder
+  stops when a design label is lost or a network-wide design change it does not name
+  appears), `data/annual_signals.rds`, `scripts/test_annual_signals.R`,
+  `scripts/test_helpers.R` (the committed feed names both changes on their own year
+  only), `manifest.json` (1 checksum).
+- **The feed against PR #42's feed** (`f801830`): exactly 90 cells change, all `note`,
+  all on 2018 rows (45 sites with a 2018 row, both signals). Each gains
+  "3 traps per plot from 2018" (after "; " when the old note was not empty). SOAP, WREF
+  and YELL start in 2018 and carry it too, as Small Mammal's feed names a design change
+  in its year at every site; the trend chart draws no 2018 line there. Built twice on
+  this Mac, the same bytes (md5 `af793348...`).
+- **In the app:** nowhere. No 2018 row is thin, and the driver modal lists thin rows only.
+- **Checks that fail on the old code:** `scripts/test_annual_signals.R` with PR #42's
+  builder stops at "both 2018 rows name the 2018 trap cut and keep their values, not
+  thin"; `scripts/test_helpers.R` with PR #42's feed stops at "every 2018 row of the feed,
+  and no other row, names "3 traps per plot from 2018"", and passes with the new feed.
+- **Local:** `BOOT_PORT=7791 bash ci/local.sh` passed with the phone session.
+- **Next action:** the lead merges #42. The pooled rule (decision 1, option A) waits for
+  the lead's message and gets its own pull request.
+
 ## 2026-12-06 15:40 MST - the 2023 plot cut named in the Atlas feed, the climate card's years in the docs, two small fixes; draft PR candidate / [Claude]
 
 - **Scope:** branch `fix/no-record-pooled` from `main` @ `5a85175` (PR #41 merged) in its
