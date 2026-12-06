@@ -35,7 +35,16 @@
 #                  or no sampled plot-bout holds a carabid record (no rate in
 #                  the app, beetle_site_years() `unavailable`), or the value is NA
 #   note (chr)     why a row is thin or NA, and any long deployments left out;
-#                  "" when there is nothing to say
+#                  then, on every 2023 row of both signals, the 2023 plot cut in
+#                  the app's own words from R/sampling_notes.R: the trend
+#                  chart's label "6 plots per site from 2023" and, at a site
+#                  whose sampling notes give the 2023 kept-plot ratio (the
+#                  plots kept in 2023 caught under 0.8 or over 1.25 times the
+#                  rate of all plots in 2017 to 2022), that note's label, for
+#                  example "2023 plots: 0.53x the old rate". By the suite
+#                  convention a note names a design change in its first year.
+#                  value, effort and thin do not change for it. "" when there
+#                  is nothing to say
 #
 # Attributes: contract, product, release, data_through, thin_rule, signals. No
 # build date or time anywhere, so the same bundles always give the same object.
@@ -71,6 +80,18 @@ ANNUAL_SIGNALS_THIN_RULE <- paste(
   "more than half of its trap-nights, when no sampled plot-bout that year holds a ground beetle",
   "record (the data cannot tell traps that caught none from samples never sorted, so such a year",
   "has no activity value), or when the signal cannot be computed for that year.")
+
+# The 2023 plot cut on a site's 2023 rows: the design note's label and, where the
+# site has one, its kept-plot note's label, both from SAMPLING_NOTES (the table
+# the trend marks and the "How this site was sampled" view read).
+PLOT_CUT_YEAR <- 2023L
+plot_cut_note <- function(site, notes = SAMPLING_NOTES) {
+  yr <- as.integer(format(notes$start, "%Y"))
+  cut <- notes$label[notes$kind == "design" & notes$site == "all" & yr == PLOT_CUT_YEAR]
+  if (length(cut) != 1L)
+    stop("SAMPLING_NOTES needs exactly one design note for the 2023 plot cut", call. = FALSE)
+  c(cut, notes$label[notes$kind == "site" & notes$site == site & yr == PLOT_CUT_YEAR])
+}
 
 build_annual_signals <- function(sites = available_sites()) {
   rows <- list()
@@ -116,6 +137,7 @@ build_annual_signals <- function(sites = available_sites()) {
         rich_note <- c(rich_note, sprintf("%s species-level individuals, under the %d needed to rarefy",
                                           formatC(n_ind, format = "d", big.mark = ","), RAREFY_N))
       join <- function(x) if (length(x)) paste(x, collapse = "; ") else ""
+      cut_note <- if (y == PLOT_CUT_YEAR) plot_cut_note(s) else character(0)
       vals <- round(c(act, rich), 6)
       rows[[length(rows) + 1L]] <- data.frame(
         site = s, year = y,
@@ -125,7 +147,7 @@ build_annual_signals <- function(sites = available_sites()) {
         effort = round(if (is.finite(tn)) tn else 0, 6),
         effort_unit = "trap-nights",
         thin = thin | is.na(vals),       # a value that cannot be computed is thin
-        note = c(join(act_note), join(rich_note)),
+        note = c(join(c(act_note, cut_note)), join(c(rich_note, cut_note))),
         stringsAsFactors = FALSE)
     }
   }
