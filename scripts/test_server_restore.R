@@ -86,4 +86,47 @@ r5 <- run_case("(v) boot cascade, then Explore SRER", function(session) {
 assert(identical(r5$site, "SRER") && identical(r5$loads, "SRER"),
        "(v) Explore on the already-selected site must load it exactly once")
 
+# (vi) a comparison turns off: an empty compareSite leaves no compare data, so
+# the Diversity and Seasonality charts draw the loaded site alone.
+cmp <- list()
+suppressWarnings(suppressMessages(shiny::testServer(server_fn, {
+  session$setInputs(stateSel = "AZ")
+  session$setInputs(site = "SRER")
+  session$setInputs(siteExplore = "SRER")
+  session$setInputs(compareSite = "HARV")
+  cmp$on <<- !is.null(compareData())
+  session$setInputs(compareSite = "")
+  cmp$off <<- is.null(compareData())
+})))
+cat(sprintf("  %-52s on=%s off=%s\n", "(vi) compare HARV, then (no comparison)", cmp$on, cmp$off))
+assert(isTRUE(cmp$on) && isTRUE(cmp$off),
+       "(vi) compare on HARV loads its data, and an empty compareSite clears it")
+
+# (vii) the browser can send that empty value (2026-12-06). Built by
+# selectInput() with choices = NULL, the select was marked nonempty: Shiny never
+# sent "" and put the old site back when the list closed, and selectize did not
+# list "(no comparison)", so on main 0b3f55c a comparison stayed on by pointer,
+# arrow keys and Backspace alike, at 1440 and 390 px. With allowEmptyOption the
+# list holds "(no comparison)" and picking it sends "". This renders the control
+# as ui.R builds it and reads its selectize settings.
+find_compare <- function(e) {
+  if (!is.call(e)) return(NULL)
+  if (length(e) >= 2L && is.name(e[[1]]) && identical(e[[2]], "compareSite")) return(e)
+  for (i in seq_along(e)[-1L]) {
+    if (!identical(e[[i]], quote(expr = ))) { hit <- find_compare(e[[i]]); if (!is.null(hit)) return(hit) }
+  }
+  NULL
+}
+compare_call <- NULL
+for (ex in parse("ui.R", keep.source = FALSE)) { compare_call <- find_compare(ex); if (!is.null(compare_call)) break }
+compare_html <- if (is.null(compare_call)) "" else as.character(eval(compare_call, globalenv()))
+compare_cfg <- regmatches(compare_html, regexpr('<script type="application/json" data-for="compareSite"[^>]*>[^<]*</script>',
+                                                compare_html))
+compare_opts <- if (length(compare_cfg) == 1L)
+  jsonlite::fromJSON(sub("^<script[^>]*>(.*)</script>$", "\\1", compare_cfg)) else list()
+cat(sprintf("  %-52s %s\n", "(vii) compare picker settings", if (length(compare_cfg)) compare_cfg else "(none)"))
+assert(length(compare_cfg) == 1L && !grepl("data-nonempty", compare_cfg, fixed = TRUE) &&
+         isTRUE(compare_opts$allowEmptyOption) && identical(compare_opts$placeholder, "(no comparison)"),
+       "(vii) ui.R: the compare picker is not marked nonempty, lists (no comparison) (allowEmptyOption) and says so when empty")
+
 cat("OK: Ground Beetle boot skip and restore contracts passed.\n")
