@@ -346,3 +346,22 @@ What changed for Driver use:
 Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
 stands (`HOLD` for any annual series that includes 2023, which the note now marks in
 the feed itself). No Driver artifact byte changed.
+
+## 2026-12-06 MST - pooled-rule addendum (`fix/no-record-pooled-rule` draft PR)
+
+What changed for Driver use (the lead's second decision of 2026-12-06):
+
+- **The Atlas feed does not change.** `data/annual_signals.rds` built from this branch,
+  twice, has the same bytes as the file on `main` at `dbd07ce` (md5 `593ff607...`). The
+  feed reads `beetle_site_years()` and the eligible catches, and neither moves.
+- **The app's pooled numbers follow the no-record rule.** The plot-bouts of a year with
+  no ground beetle record in any trap (DSNY and OSBS 2013) leave the site rate, the
+  species and month rates, detection frequency, species accumulation, indicator values,
+  the range map, the site table, the search index and the trend's season calendar. DSNY's
+  site rate goes from 4.67 to 5.10 per 100 trap-nights and OSBS's from 4.39 to 4.62. 36
+  of 506 indicator rows move: 20 at DSNY and OSBS, and 16 at ten other sites by 0.4 or
+  less, because specificity is a share across sites. The yearly series, the site-years
+  and the ordination do not change. `data/precomputed.rds` carries schema 4.
+
+Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
+stands. The Atlas reads the feed, which is unchanged. No Driver artifact byte changed.
