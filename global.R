@@ -215,7 +215,9 @@ precompute_fingerprint <- function() {
 
 # Bump when the index gains or changes a table, so an older cache rebuilds.
 # 2: site_years (effort by site-year) and site_index kept_ratio / trapnights_rate.
-PRECOMP_SCHEMA <- 2L
+# 3: site_years record_plot_bouts, no_record and unavailable_why (a year with no
+#    carabid record in any plot-bout has no rate).
+PRECOMP_SCHEMA <- 3L
 
 build_national_index <- function() {
   sites <- available_sites()

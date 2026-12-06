@@ -1348,9 +1348,13 @@ function(input, output, session) {
       lapply(seq_len(nrow(mk$lines)), function(i) list(type = "line", xref = "x", yref = "paper",
         x0 = mk$lines$x[i], x1 = mk$lines$x[i], y0 = 0, y1 = 1,
         line = list(color = "rgba(140,140,140,0.8)", width = 1.5, dash = "dash"))))
+    # A band on the chart's first or last year (DSNY and OSBS 2013, no beetle
+    # record) anchors its label inward, so a phone-width chart does not cut it off.
     labs <- rbind(
       if (nrow(mk$bands)) data.frame(x = mk$bands$year, label = mk$bands$label, hover = mk$bands$hover,
-                                     anchor = "center", stringsAsFactors = FALSE),
+                                     anchor = ifelse(mk$bands$year == min(g$year), "left",
+                                              ifelse(mk$bands$year == max(g$year), "right", "center")),
+                                     stringsAsFactors = FALSE),
       if (nrow(mk$lines)) data.frame(x = mk$lines$x, label = mk$lines$label, hover = mk$lines$hover,
                                      anchor = ifelse(mk$lines$x > mean(range(g$year)), "right", "left"),
                                      stringsAsFactors = FALSE))
@@ -1716,6 +1720,11 @@ function(input, output, session) {
           tags$td(if (links$n[i] >= 6) fmt_p(links$p_adj[i]) else "")))))
     }
     thin <- if (!is.null(f)) f[f$thin, , drop = FALSE] else NULL
+    # A year left out for having no beetle record (NO_RECORD_REASON) was not
+    # thinly sampled, so the heading then says only that the years were left out.
+    sy_c <- site_years_for(s)
+    thin_head <- if (!is.null(sy_c) && any(sy_c$unavailable_why %in% "no_record" & sy_c$year %in% thin$year))
+      "Years left out. " else "Years left out for thin sampling. "
     showModal(modalDialog(
       title = HTML(sprintf("This site's climate driver <span class='si-code'>(%s)</span>", htmltools::htmlEscape(s))),
       easyClose = TRUE, size = "l", footer = modalButton("Close"),
@@ -1733,7 +1742,7 @@ function(input, output, session) {
                "Only the expected main driver can be called supported; the others can say no more than suggestive. ",
                "The corrected p counts all of them."),
         div(class = "clim-table-wrap", tab)),
-      if (!is.null(thin) && nrow(thin)) tags$p(class = "clim-note", tags$b("Years left out for thin sampling. "),
+      if (!is.null(thin) && nrow(thin)) tags$p(class = "clim-note", tags$b(thin_head),
         paste0(paste(sprintf("%d (%s)", thin$year, sub("^thin: ", "", thin$note)), collapse = "; "), ".")),
       tags$p(class = "clim-note", tags$b("Where the weather comes from. "),
         HTML(sprintf(paste0("Seasonal rain and temperature are from <a href='%s' target='_blank' rel='noopener'>Daymet v4 R1</a>, ",
