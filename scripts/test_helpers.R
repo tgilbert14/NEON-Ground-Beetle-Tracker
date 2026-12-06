@@ -519,7 +519,10 @@ assert(!anyDuplicated(sig[c("site", "year", "signal")]) &&
        "feed contract 3: one row per site, year and signal, and only sampled years")
 act <- sig[sig$signal == "beetle_activity", ]
 rr <- sig[sig$signal == "beetle_richness_rare", ]
-assert(identical(is.finite(act$value), act$effort > 0) && any(act$thin & is.finite(act$value)) &&
+# A rate exists wherever trap-nights are left to rate, except in a year with no
+# carabid record in any plot-bout (no_record in the precomputed site-years).
+act_no_record <- paste(act$site, act$year) %in% paste(pc_sy$siteID, pc_sy$year)[pc_sy$no_record %in% TRUE]
+assert(identical(is.finite(act$value), act$effort > 0 & !act_no_record) && any(act$thin & is.finite(act$value)) &&
          all(rr$value >= 1 & rr$value <= 50, na.rm = TRUE) &&
          all(grepl("under the 50 needed to rarefy", rr$note[is.na(rr$value)])),
        "feed contract 4: rates and indices, filled on thin rows wherever they can be computed")
@@ -538,6 +541,40 @@ assert(setequal(names(fa), c("names", "class", "row.names", "contract", "product
          setequal(names(fa$signals), unique(sig$signal)) && one_sentence(unname(fa$signals)),
        "feed contract 7: contract, product, release, data_through, thin_rule and signals, nothing dated")
 
+# A year with no ground beetle record in any trap is not a confirmed zero (lead
+# decision 2026-12-06): the data cannot tell traps that caught none from samples
+# never sorted. DSNY 2013 (68 plot-bouts, 3,654 trap-nights in the rate) and
+# OSBS 2013 (49, 2,506) have effort anchors and no carabid record. Before, each
+# read 0.00 per 100 trap-nights, entered the trend and the driver card, and the
+# feed sent it to the Atlas as a non-thin 0. After: no rate, with the reason.
+no_record_phrase <- "cannot tell traps that caught none from samples never sorted"
+nr_sys <- list()
+for (nr in list(list(site = "DSNY", plot_bouts = 68, tn = 3654),
+                list(site = "OSBS", plot_bouts = 49, tn = 2506))) {
+  nr_d <- real_site(nr$site)
+  nr_sy <- nr_sys[[nr$site]] <- beetle_site_years(nr_d)
+  y13 <- nr_sy[nr_sy$year == 2013L, ]
+  assert(nrow(y13) == 1L && y13$plot_bouts == nr$plot_bouts && y13$trapnights == nr$tn &&
+           isTRUE(y13$record_plot_bouts == 0L) && isTRUE(y13$no_record) && isTRUE(y13$unavailable) &&
+           identical(y13$unavailable_why, "no_record") && isTRUE(y13$thin) && is.na(y13$cpn) &&
+           isTRUE(grepl(no_record_phrase, y13$reason, fixed = TRUE)),
+         sprintf("%s 2013: no carabid record in %d plot-bouts, so no rate (was 0.00), with the reason",
+                 nr$site, nr$plot_bouts))
+  nr_tr <- annual_trend(nr_d, sy = nr_sy)
+  nr_tc <- trend_call(nr_tr)
+  assert(is.na(nr_tr$metric[nr_tr$year == 2013L]) && !(2013L %in% attr(nr_tr, "years_fit")) &&
+           2013L %in% nr_tc$years_no_record && !(2013L %in% nr_tc$years_thin),
+         sprintf("%s 2013 has no trend value, stays out of the fit and is named as a year with no record", nr$site))
+  fa13 <- sig[sig$site == nr$site & sig$year == 2013L & sig$signal == "beetle_activity", ]
+  fr13 <- sig[sig$site == nr$site & sig$year == 2013L & sig$signal == "beetle_richness_rare", ]
+  assert(nrow(fa13) == 1L && is.na(fa13$value) && isTRUE(fa13$thin) && fa13$effort == nr$tn &&
+           grepl(no_record_phrase, fa13$note, fixed = TRUE) &&
+           nrow(fr13) == 1L && is.na(fr13$value) && isTRUE(fr13$thin),
+         sprintf("the feed holds %s 2013 activity as no value, thin, with the reason (was a non-thin 0)", nr$site))
+}
+assert(!any(act$value[!act$thin] %in% 0),
+       "no beetle_activity value the feed marks as not thin is zero")
+
 # Sampling notes: every label at most 40 characters, every text one sentence of
 # at most 30 words, no em dash, and the measured rows follow the bundle.
 source("R/sampling_notes.R")
@@ -551,8 +588,13 @@ assert(all(nchar(notes$label) <= 40L) && all(words <= 30L) &&
        "sampling notes: labels <= 40 characters, one sentence of <= 30 words, no em dash")
 gaps <- notes[notes$kind == "gap" & startsWith(notes$source_label, "Measured"), ]
 assert(setequal(paste(gaps$site, format(gaps$start, "%Y")),
-                c(paste(c("CLBJ", "DSNY", "JERC", "ORNL", "OSBS", "SERC", "TALL"), "2020"), "YELL 2022")),
-       "the no-rate site-years are the audit's eight")
+                c(paste(c("CLBJ", "DSNY", "JERC", "ORNL", "OSBS", "SERC", "TALL"), "2020"), "YELL 2022",
+                  "DSNY 2013", "OSBS 2013")),
+       "the no-rate site-years are the audit's eight long-deployment years plus DSNY and OSBS 2013 (no record)")
+gap13 <- gaps[gaps$site %in% c("DSNY", "OSBS") & format(gaps$start, "%Y") == "2013", ]
+assert(nrow(gap13) == 2L && all(grepl("no beetle record, no rate", gap13$label, fixed = TRUE)) &&
+         all(grepl(no_record_phrase, gap13$text, fixed = TRUE)),
+       "the DSNY and OSBS 2013 sampling notes say there is no beetle record and why there is no rate")
 kept_rows <- notes[notes$kind == "site", ]
 assert(setequal(kept_rows$site, c("BARR", "MOAB", "ORNL", "PUUM", "RMNP")),
        "the 2023 kept-plot note appears at BARR, MOAB, ORNL, PUUM and RMNP")
@@ -570,6 +612,14 @@ eb <- effort_by_year(clbj_sy, "CLBJ")
 assert(eb$status[eb$year == 2020L] == "no rate" && is.na(eb$cpn_per_100_trapnights[eb$year == 2020L]) &&
          effort_table_display(eb)$Status[eb$year == 2020L] == "no rate",
        "the effort table marks CLBJ 2020 as having no rate")
+for (s in names(nr_sys)) {
+  nr_eb <- effort_by_year(nr_sys[[s]], s)
+  assert(identical(nr_eb$status[nr_eb$year == 2013L], "no rate") &&
+           is.na(nr_eb$cpn_per_100_trapnights[nr_eb$year == 2013L]) &&
+           isTRUE(grepl(no_record_phrase, nr_eb$reason[nr_eb$year == 2013L], fixed = TRUE)) &&
+           identical(effort_table_display(nr_eb)$Status[nr_eb$year == 2013L], "no rate"),
+         sprintf("the effort table marks %s 2013 as having no rate, with the reason", s))
+}
 
 # ---- the site's stated climate driver (R/climate.R) --------------------------
 # The lead driver comes from the site's climate setting through the stated
@@ -592,6 +642,14 @@ assert(identical(ch$lines$tier, "none") && grepl("No weather driver is stated", 
       "a forest site's beetle card states no weather driver")
 assert(!grepl("drives|causes|explains", paste(unlist(cs$lines), collapse = " ")),
       "the card never says drives, causes or explains")
+# A year with no beetle record has no value in the feed, so the driver card never
+# pairs it: DSNY and OSBS 2013 each entered the card as 0.00 before.
+for (s in c("DSNY", "OSBS")) {
+  nr_links <- clim_card(s)$test$links
+  assert(!is.null(nr_links) && nrow(nr_links) > 0L && all(nr_links$n > 0L) &&
+           !any(grepl("(^|,)2013(,|$)", nr_links$years)),
+         sprintf("the %s driver card pairs no 2013 value", s))
+}
 lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
 assert(lp[1] != lp[2] && identical(label_positions(10, 3), "top center"),
       "label_positions puts the years of close points on different sides")

@@ -32,6 +32,9 @@ feed_tmp=$(mktemp "${TMPDIR:-/tmp}/annual-signals.XXXXXX")
 trap 'rm -f "$feed_tmp"' EXIT
 GBT_ANNUAL_SIGNALS_OUT="$feed_tmp" Rscript --vanilla scripts/build_annual_signals.R
 Rscript --vanilla scripts/check_annual_signals.R "$feed_tmp" data/annual_signals.rds
+# The feed builder on a made-up site: a year with no ground beetle record in any
+# trap has no rate, and a year with one beetle in one plot-bout keeps its rate.
+Rscript --vanilla scripts/test_annual_signals.R
 
 # Every site bundle, index and the manifest's package provenance has the shape
 # the app expects.
