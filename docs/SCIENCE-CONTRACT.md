@@ -146,9 +146,11 @@ For an eligible scope:
   season check also leaves 2023 out, so both exclusions apply together. A check
   that lacks 6 comparable years is reported as "cannot be confirmed", not as a
   failure.
-- The seasonal climate card correlates only comparable years: partial-season
-  years and 2023 are left out of its annual response before the n >= 6 and
-  adjusted-p gates apply.
+- The seasonal climate card tests every year the Atlas feed does not mark thin
+  (`beetle_activity` rows of `data/annual_signals.rds` with `thin` FALSE), so
+  2023 and partial-season years stay in its annual response, and its n >= 6 and
+  p gates count them. Only the trend verdict's checks above leave 2023 and
+  partial-season years out.
   When significance rests on 2023 the verdict reads as an apparent change that
   depends on a non-comparable year; the plotted values and the slope are unchanged.
 - Preserve the existing small-series gate and show the number of supported years.

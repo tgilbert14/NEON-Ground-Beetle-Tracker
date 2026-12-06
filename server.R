@@ -1373,7 +1373,13 @@ function(input, output, session) {
         labs$row[i] <- r - 1L
       }
       n_rows <- length(row_end)
-      wrap <- function(x) paste(strwrap(x, 60), collapse = "<br>")
+      # The hover sentence wraps to fit the chart. A label that fits on neither
+      # side of its mark is centred and kept inside the chart only when it is
+      # narrower than the chart, so a phone gets shorter lines: the 13 px hover
+      # text runs about 6.5 px a character, and 7 leaves a margin. A chart 440
+      # px or wider keeps 60 characters, as before.
+      wrap_at <- min(60L, max(24L, as.integer((width - 20) %/% 7)))
+      wrap <- function(x) paste(strwrap(x, wrap_at), collapse = "<br>")
       notes <- lapply(seq_len(nrow(labs)), function(i) list(
         x = labs$x[i], xref = "x", y = 1, yref = "paper", yanchor = "bottom",
         yshift = 4 + labs$row[i] * (fs + 6), xanchor = labs$anchor[i],
