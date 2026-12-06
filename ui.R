@@ -414,7 +414,7 @@ ui <- bslib::page_fillable(
           card_head("graph-up-arrow", "Catch-per-effort by year, with fitted trend", chip = scope_chip(),
             info_pop("Inter-annual trend",
               p("Annual ", tags$b("catch per 100 trap-nights"), " (or raw counts when a bundle lacks effort), with an ordinary-least-squares trend line."),
-              p("The slope and its p-value drive the verdict above. Short series (a few years) are noisy, so read the direction, not the decimal."),
+              p("The verdict above comes from the slope and its p-value. Short series (a few years) are noisy, so read the direction, not the decimal."),
               p("A hollow marker is a year with a partial season, when some of the usual trapping months were not sampled. A trend is called clear only if it also holds with those years left out."),
               p("A grey marker is a thin year: under half the site's median trap-nights. A year whose trap-nights came mostly from traps left open more than 3 weeks has no value. So does a year with no ground beetle record in any trap, because the data cannot tell traps that caught none from samples never sorted. Thin years and years with no value are left out of the trend line."),
               p("Dashed lines mark NEON design changes and light bands mark gaps in sampling; hover a label for its note."))),

@@ -3112,7 +3112,7 @@
       "checksum": "5027fec2926b0676b7e0530602f807b8"
     },
     "data/annual_signals.rds": {
-      "checksum": "a03b7293996c2380f3a9fba34541a61e"
+      "checksum": "f860ce5b884cbc8886b31636bdeec7d1"
     },
     "data/climate.rds": {
       "checksum": "7996ccc3a5c60d351502d88b960cac1c"
@@ -3430,10 +3430,10 @@
       "checksum": "216c332786e2afdd9ca9656aa4601d84"
     },
     "server.R": {
-      "checksum": "d5e70f82283b763a5ca133563e091c07"
+      "checksum": "55b1ff7a9fc45b48a6477b6ad5bbd05b"
     },
     "ui.R": {
-      "checksum": "ebb9ab0882290d07af97c84ba9c1d855"
+      "checksum": "08e5ae3b133a0c9eb0773002882dafee"
     },
     "www/assets/ground-beetle-living-poster-840.webp": {
       "checksum": "a6f6ee5226fb85db35d1b850b44ee16e"
