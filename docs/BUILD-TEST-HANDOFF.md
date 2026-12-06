@@ -68,12 +68,17 @@ below is retained as historical starting evidence, not current release state.
   appears), `data/annual_signals.rds`, `scripts/test_annual_signals.R`,
   `scripts/test_helpers.R` (the committed feed names both changes on their own year
   only), `manifest.json` (1 checksum).
-- **The feed against PR #42's feed** (`f801830`): exactly 90 cells change, all `note`,
-  all on 2018 rows (45 sites with a 2018 row, both signals). Each gains
-  "3 traps per plot from 2018" (after "; " when the old note was not empty). SOAP, WREF
-  and YELL start in 2018 and carry it too, as Small Mammal's feed names a design change
-  in its year at every site; the trend chart draws no 2018 line there. Built twice on
-  this Mac, the same bytes (md5 `af793348...`).
+- **The feed against PR #42's feed** (`f801830`): exactly 84 cells change, all `note`,
+  all on 2018 rows (the 42 sites sampled before 2018, both signals). Each gains
+  "3 traps per plot from 2018" (after "; " when the old note was not empty). Against
+  `main`, 178 `note` cells: 94 for 2023 and 84 for 2018. Built twice on this Mac, the
+  same bytes (md5 `593ff607...`).
+- **15:56 MST, the lead's correction:** a site names a design change only when it has a
+  sampled year before it, as the trend chart draws the line only there, so SOAP, WREF
+  and YELL (first year 2018) lose the 2018 note that head `45df38e` gave them (6 cells);
+  no site starts in 2023 (the latest first years are PUUM and TEAK, 2019). The new
+  checks (made-up site TST2, which starts in 2018, and the committed-feed check that
+  expects the note on exactly those rows) fail on `45df38e`.
 - **In the app:** nowhere. No 2018 row is thin, and the driver modal lists thin rows only.
 - **Checks that fail on the old code:** `scripts/test_annual_signals.R` with PR #42's
   builder stops at "both 2018 rows name the 2018 trap cut and keep their values, not
