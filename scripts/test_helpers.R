@@ -503,6 +503,13 @@ assert(near(sr19$value, rarefied_richness(srer_cnt, 50), 1e-6), "SRER 2019 raref
 sr21 <- sig[sig$site == "SRER" & sig$year == 2021L & sig$signal == "beetle_activity", ]
 assert(nrow(sr21) == 1L && near(sr21$value, 100 * 172 / 3346, 1e-6) && sr21$effort == 3346,
        "SRER 2021 activity counts zero-catch plot-bouts: 5.14, not the catch-only 10.3")
+# Each network-wide design change is named on every row of its first year and on
+# no other row (the suite convention): the 2018 trap cut and the 2023 plot cut.
+for (m in list(list(2018L, "3 traps per plot from 2018"), list(2023L, "6 plots per site from 2023"))) {
+  named <- grepl(m[[2]], sig$note, fixed = TRUE)
+  assert(any(sig$year == m[[1]]) && all(named[sig$year == m[[1]]]) && !any(named[sig$year != m[[1]]]),
+         sprintf("every %d row of the feed, and no other row, names \"%s\"", m[[1]], m[[2]]))
+}
 
 # Feed contract neon-annual-signals-v1, item by item.
 feed_types <- c(site = "character", year = "integer", signal = "character", value = "double",

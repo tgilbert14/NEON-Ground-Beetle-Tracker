@@ -16,10 +16,11 @@
 #   2018  75 beetles of three species            -> 100 x 75 / 168 = 44.642857
 #   2023  two beetles in one plot-bout           -> 100 x 2 / 168 = 1.190476
 #
-# Both 2023 rows also name the 2023 plot cut in the app's own words, the labels
-# in R/sampling_notes.R, with the kept-plot ratio where the site's sampling notes
-# carry one (the suite convention: a note names a design change in its first
-# year); value, effort and thin stay as they are.
+# Both 2018 rows also name the 2018 trap cut and both 2023 rows the 2023 plot
+# cut, in the app's own words, the labels in R/sampling_notes.R, with the
+# kept-plot ratio where the site's sampling notes carry one (the suite
+# convention: a note names a design change in its first year); value, effort and
+# thin stay as they are, and the builder stops when a label is lost.
 #
 #   Rscript --vanilla scripts/test_annual_signals.R
 
@@ -89,8 +90,17 @@ assert(isTRUE(abs(a18$value - round(100 * 75 / 168, 6)) < 1e-9) && identical(a18
        "a year with 75 beetles keeps its rate (44.642857)")
 assert(!any(act$value %in% 0), "no activity value on the made-up site is zero")
 
+# The 2018 trap cut, named on both 2018 rows and on no other row.
+trap <- "3 traps per plot from 2018"
+r18 <- rich[rich$year == 2018L, ]
+assert(identical(a18$note, trap) && identical(a18$effort, 168) && identical(r18$note, trap) &&
+         is.finite(r18$value) && identical(r18$thin, FALSE),
+       "both 2018 rows name the 2018 trap cut and keep their values, not thin")
+assert(!any(grepl(trap, sig$note[sig$year != 2018L], fixed = TRUE)),
+       "only 2018 rows name the 2018 trap cut")
+
 # The 2023 plot cut. TEST has no kept-plot note in the app's sampling notes, so
-# its 2023 rows carry the design note's label alone; no other year gains a note.
+# its 2023 rows carry the design note's label alone; no other year names the cut.
 cut <- "6 plots per site from 2023"
 a23 <- act[act$year == 2023L, ]
 r23 <- rich[rich$year == 2023L, ]
@@ -120,6 +130,12 @@ same <- c("site", "year", "signal", "value", "unit", "effort", "effort_unit", "t
 assert(identical(sig_kept[same], sig[same]) && identical(sig_kept$note[sig_kept$year != 2023L], sig$note[sig$year != 2023L]),
        "the kept-plot note changes no value, effort or thin cell and no other year's note")
 
+# The builder stops when the sampling notes lose a design label.
+SAMPLING_NOTES <- notes_app[!(notes_app$kind == "design" & format(notes_app$start, "%Y") == "2018"), , drop = FALSE]
+lost <- tryCatch({ build_annual_signals("TEST"); FALSE }, error = function(e) TRUE)
+SAMPLING_NOTES <- notes_app
+assert(lost, "the builder stops when the sampling notes lose the 2018 design label")
+
 # The app's own yearly series reads the same rule.
 d <- load_site_bundle("TEST")
 sy <- beetle_site_years(d)
@@ -136,4 +152,4 @@ assert(is.na(tr$metric[tr$year == 2016L]) && !(2016L %in% attr(tr, "years_fit"))
 
 unlink(dirname(site_dir), recursive = TRUE)
 cat("OK: annual signals give a year with no beetle record no rate, keep a year with one beetle,",
-    "and name the 2023 plot cut on 2023 rows.\n")
+    "and name the 2018 trap cut and the 2023 plot cut on their first year's rows.\n")
