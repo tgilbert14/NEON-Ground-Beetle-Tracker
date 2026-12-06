@@ -57,6 +57,77 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-06 15:40 MST - the 2023 plot cut named in the Atlas feed, the climate card's years in the docs, two small fixes; draft PR candidate / [Claude]
+
+- **Scope:** branch `fix/no-record-pooled` from `main` @ `5a85175` (PR #41 merged) in its
+  own worktree, following `neon-polish-2026-12/BATCH-2026-12-06-RULES.md` and
+  `GB-FOLLOWUP-BRIEF.md`. Changed: `scripts/build_annual_signals.R` (the 2023 note, the
+  header comment), `data/annual_signals.rds`, `scripts/test_annual_signals.R` (a 2023
+  year on the made-up site), `docs/SCIENCE-CONTRACT.md` and `README.md` (which years the
+  climate card tests), `ui.R` (the trend popover: "The verdict above comes from the slope
+  and its p-value."), `server.R` (trend hover text wraps to the chart's width),
+  `manifest.json` (3 checksums, `node ci/manifest.mjs fix`). No NEON request, no token,
+  no workflow change. Driver package decision: NONE (addendum).
+- **Decision 1, the pooled rule, is not in this change.** It moves numbers outside DSNY
+  and OSBS, which the brief rules out. It went back to the lead with a measured
+  prototype: indicator rows whose indicator site is elsewhere move (IndVal specificity
+  is a share across all sites; 16 rows at 10 other sites, SRER's *Tetragonoderus
+  intersectus* 20.2 to 20.1, and *Oxycrepis crenata* moves from TALL to OSBS), and YELL's
+  accumulation curve loses its 2022 plot-bouts (224 to 214), YELL 2022 being a year with
+  no record too. The site index, species-by-site table, search index, detection,
+  monthly rates and heatmap change at DSNY and OSBS only; site-years and the ordination
+  do not change.
+- **The feed, before and after** (786 rows): exactly 94 cells change, all `note`, all on
+  2023 rows (47 sites, both signals). Each new note is the old one with
+  "6 plots per site from 2023" added (after "; " when the old note was not empty), and at
+  BARR, MOAB, ORNL, PUUM and RMNP also "2023 plots: 0.78x / 1.31x / 0.66x / 1.42x /
+  0.53x the old rate", the labels `R/sampling_notes.R` gives the trend chart and the
+  site's notes. `value`, `effort`, `thin`, every other column and row, and every
+  attribute are identical. Built twice on this Mac, the same bytes (md5
+  `f860ce5b...`; `main`'s file `a03b7293...`). The builder stops if the sampling notes
+  lose the 2023 design note.
+- **Where the app shows feed notes:** one place, the driver card's detail modal, which
+  lists the feed's thin rows under "Years left out". 2023 is thin at DCFS, NOGP, OAES,
+  SOAP, STEI, TEAK, UKFS and UNDE, and there its entry gains the cut (TEAK: "2023 (756
+  trap-nights, under half this site's median year (2,438); 6 plots per site from
+  2023)."). The ratio label shows nowhere in the app: no kept-plot site has a thin
+  2023. SRER's 2023 is not thin, and SRER reads as before.
+- **Docs:** the contract and the README now say the card tests every year that is not
+  thin, 2023 and partial-season years included, and that only the trend verdict's checks
+  leave them out. Measured: JORN's card tests 8 years including 2021 and 2022 (partial
+  seasons) and 2023; SRER's 7 years including 2023.
+- **Hover text at 390 px** (DSNY, SRER, `main` beside the branch; box edges against the
+  274 px chart): every band and design-line hover was cut off on `main` (DSNY 2013 -42
+  to 307, DSNY 2020 -97 to 279, SRER 2020 -72 to 297) and sits inside on the branch
+  (27 to 256, 39 to 273, 41 to 273). At 1440 px every hover box is identical to `main`.
+  Also inside at 360 and 320 px on the branch.
+- **Checks that fail on the old code:** `scripts/test_annual_signals.R` with `main`'s
+  builder stops at "the 2023 activity row keeps its rate (1.190476), not thin, and its
+  note names the 2023 plot cut"; with the branch's builder minus the kept-plot label it
+  stops at "with a kept-plot note, both 2023 rows carry the cut and the kept-plot ratio".
+- **Browser** (macOS 27.2.1 arm64, R 4.5.2, shiny 1.14.0, plotly 4.12.1, Playwright
+  1.62.1 Chromium; `main` from `git archive` beside the branch; `GBT_LIVE=0`): DSNY,
+  OSBS, SRER and TEAK at 390 and 1440 px, 16 runs, 0 console errors, no horizontal
+  overflow; driver card, trend labels and hover sentences identical to `main`; the modal
+  identical except TEAK's 2023 entry.
+- **Local:** `BOOT_PORT=7791 bash ci/local.sh` passed (44 s): "phone ok: ?site=SRER,
+  then HARV through the picker, at 390 px"; "manifest files ok: 118 files match".
+- **Read-only count for the lead** (feed thin rule): 58 site-years at 32 of 47 sites are
+  partial-season and not thin; the five kept-plot sites' 2023 years are all not thin and
+  none is partial (63 site-years in all). With them left out, JORN's card goes from 8
+  years (r = -0.19, p = 0.65, no clear link) to 6 (r = -0.25, p = 0.67, no clear link);
+  SRER has none of them and stays at 7 years (r = -0.22, p = 0.59).
+- **Residual risks:** the wrap width assumes the hover font's width (measured in Chromium
+  only). The 2023 note keys on the year 2023 and on the sampling-notes labels.
+  `docs/DATA-TAKEAWAYS.md` ("Place in the cascade") still says the card leaves out
+  partial seasons and 2023, and the README row's second column still speaks of
+  "Apparent" and a season-corrected p, words the card no longer uses; neither was in the
+  brief.
+- **Not verified:** the deployed app, WebKit and Firefox, a real phone, Linux CI bytes of
+  the feed (CI compares content).
+- **Next action:** the lead reviews the draft PR and decides decision 1. The Atlas
+  regeneration should read a commit that carries this change.
+
 ## 2026-12-06 14:55 MST - a year with no beetle record has no rate (DSNY and OSBS 2013), draft PR candidate / [Claude]
 
 - **Scope:** branch `fix/unconfirmed-zero-years` from `main` @ `88c1f97` in its own
