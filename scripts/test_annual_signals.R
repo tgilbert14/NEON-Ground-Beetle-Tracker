@@ -20,7 +20,9 @@
 # cut, in the app's own words, the labels in R/sampling_notes.R, with the
 # kept-plot ratio where the site's sampling notes carry one (the suite
 # convention: a note names a design change in its first year); value, effort and
-# thin stay as they are, and the builder stops when a label is lost.
+# thin stay as they are, and the builder stops when a label is lost. A site names
+# a design change only when it has a sampled year before it: site TST2, TEST's
+# 2018 and 2023 samples alone, names no 2018 trap cut.
 #
 #   Rscript --vanilla scripts/test_annual_signals.R
 
@@ -112,6 +114,20 @@ assert(is.na(r23$value) && isTRUE(r23$thin) &&
        "the 2023 richness row says why it has no value, then names the 2023 plot cut")
 assert(!any(grepl(cut, sig$note[sig$year != 2023L], fixed = TRUE)),
        "only 2023 rows name the 2023 plot cut")
+
+# A site whose first sampled year is 2018 had no design before it, so its 2018
+# rows name no trap cut (the trend chart draws no 2018 line there); its 2023 rows
+# still name the plot cut.
+yr_b <- as.integer(format(bundle$collectDate, "%Y"))
+b2 <- bundle[!is.na(yr_b) & yr_b >= 2018L, , drop = FALSE]
+b2$siteID <- "TST2"
+saveRDS(tibble::as_tibble(b2), file.path(site_dir, "TST2.rds"), version = 2, compress = "xz")
+sig2 <- build_annual_signals("TST2")
+assert(identical(sig2$year, rep(c(2018L, 2023L), each = 2L)) &&
+         identical(sig2$note[sig2$year == 2018L], c("", "")) &&
+         identical(sig2$note[sig2$year == 2023L],
+                   c(cut, paste0("2 species-level individuals, under the 50 needed to rarefy; ", cut))),
+       "a site whose first sampled year is 2018 names no 2018 trap cut, and still names the 2023 plot cut")
 
 # Where the site's sampling notes carry the 2023 kept-plot ratio (outside 0.8 to
 # 1.25), both 2023 rows carry that note's label too, in the app's words.

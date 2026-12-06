@@ -38,16 +38,16 @@
 #                  then, by the suite convention that a note names a design
 #                  change in its first year, the network-wide design change of
 #                  that year in the app's own words from R/sampling_notes.R, on
-#                  every row of both signals: "3 traps per plot from 2018" on
-#                  2018 rows and "6 plots per site from 2023" on 2023 rows (the
-#                  labels the trend chart draws), with, at a site whose sampling
-#                  notes give the 2023 kept-plot ratio (the plots kept in 2023
-#                  caught under 0.8 or over 1.25 times the rate of all plots in
-#                  2017 to 2022), that note's label too, for example "2023
-#                  plots: 0.53x the old rate". A site whose record starts in
-#                  2018 carries the 2018 label as well, as the suite's other
-#                  feeds do. value, effort and thin do not change for these
-#                  notes. "" when there is nothing to say
+#                  both signals: "3 traps per plot from 2018" on 2018 rows and
+#                  "6 plots per site from 2023" on 2023 rows (the labels the
+#                  trend chart draws), with, at a site whose sampling notes give
+#                  the 2023 kept-plot ratio (the plots kept in 2023 caught under
+#                  0.8 or over 1.25 times the rate of all plots in 2017 to 2022),
+#                  that note's label too, for example "2023 plots: 0.53x the old
+#                  rate". A site names a design change only when it has a sampled
+#                  year before it, as the trend chart draws the line only there.
+#                  value, effort and thin do not change for these notes. "" when
+#                  there is nothing to say
 #
 # Attributes: contract, product, release, data_through, thin_rule, signals. No
 # build date or time anywhere, so the same bundles always give the same object.
@@ -88,20 +88,28 @@ ANNUAL_SIGNALS_THIN_RULE <- paste(
 # 2018 trap cut and the 2023 plot cut. A row gets the design note's label and,
 # where the site has one, its own note of that year (the 2023 kept-plot ratio),
 # all from SAMPLING_NOTES (the table the trend marks and the "How this site was
-# sampled" view read). The builder stops when a label is lost, and when the
-# notes gain a network-wide design change this list does not name.
+# sampled" view read), and only at a site with a sampled year before the change
+# (sampling_marks() draws a design line only there). The builder stops when a
+# label is lost, and when the notes gain a network-wide design change this list
+# does not name.
 DESIGN_MARK_YEARS <- c(2018L, 2023L)
-design_mark_note <- function(site, year, notes = SAMPLING_NOTES) {
+design_mark_check <- function(notes = SAMPLING_NOTES) {
   yr <- as.integer(format(notes$start, "%Y"))
   net <- notes$kind == "design" & notes$site == "all"
   if (!setequal(yr[net], DESIGN_MARK_YEARS) || anyDuplicated(yr[net]) || !all(nzchar(notes$label[net])))
     stop(sprintf("SAMPLING_NOTES has network-wide design notes for %s; the feed names one each for %s",
                  if (any(net)) paste(sort(yr[net]), collapse = ", ") else "no year",
                  paste(DESIGN_MARK_YEARS, collapse = " and ")), call. = FALSE)
-  c(notes$label[net & yr == year], notes$label[notes$kind == "site" & notes$site == site & yr == year])
+  invisible(TRUE)
+}
+design_mark_note <- function(site, year, notes = SAMPLING_NOTES) {
+  yr <- as.integer(format(notes$start, "%Y"))
+  c(notes$label[notes$kind == "design" & notes$site == "all" & yr == year],
+    notes$label[notes$kind == "site" & notes$site == site & yr == year])
 }
 
 build_annual_signals <- function(sites = available_sites()) {
+  design_mark_check()
   rows <- list()
   for (s in sites) {
     d <- load_site_bundle(s)
@@ -145,7 +153,7 @@ build_annual_signals <- function(sites = available_sites()) {
         rich_note <- c(rich_note, sprintf("%s species-level individuals, under the %d needed to rarefy",
                                           formatC(n_ind, format = "d", big.mark = ","), RAREFY_N))
       join <- function(x) if (length(x)) paste(x, collapse = "; ") else ""
-      design_note <- if (y %in% DESIGN_MARK_YEARS) design_mark_note(s, y) else character(0)
+      design_note <- if (y %in% DESIGN_MARK_YEARS && min(sy$year) < y) design_mark_note(s, y) else character(0)
       vals <- round(c(act, rich), 6)
       rows[[length(rows) + 1L]] <- data.frame(
         site = s, year = y,
