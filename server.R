@@ -44,6 +44,25 @@ function(input, output, session) {
       plotly::config(displayModeBar = FALSE)
   }
 
+  # A chart's own width, steadied (the Small Mammal Tracker pattern, its PR #111).
+  # A chart that reads its width straight from session$clientData is redrawn on
+  # every pixel of change, and each redraw swaps the chart for the loader. A
+  # scrollbar that comes and goes with the chart moves the width by about 17 px,
+  # so the chart can flash several times a second. So a width is taken once, and
+  # replaced only when it moves by 24 px or more; a hidden chart (width 0) keeps
+  # its last width. Priority 100 sets it before a chart renders in the same flush.
+  chart_widths <- reactiveValues()
+  for (id in c("commBar", "trendPlot")) local({
+    key <- id; input_name <- paste0("output_", id, "_width")
+    observe({
+      x <- session$clientData[[input_name]]
+      if (is.null(x) || !is.finite(x) || x <= 0) return()
+      cur <- isolate(chart_widths[[key]])
+      if (is.null(cur) || abs(x - cur) >= 24) chart_widths[[key]] <- x
+    }, priority = 100)
+  })
+  chart_width <- function(id) chart_widths[[id]]
+
   rv <- reactiveValues(data = NULL, label = NULL, pal = NULL, ctx = NULL)
   # Debounce the lag slider so dragging 0→12 doesn't fire 12 plotly re-renders.
   envLag_d <- debounce(reactive(input$envLag), 250)
@@ -902,10 +921,12 @@ function(input, output, session) {
         if (is_introduced(top$scientificName)) introduced_marker(top$scientificName) else NULL))
   })
 
-  # Phone-width flag for the community chart. A reactiveVal only invalidates when
-  # the flag flips, so resizing the window does not redraw the chart.
+  # Phone-width flag for the community chart, from its steadied width. A
+  # reactiveVal only invalidates when the flag flips, so resizing the window does
+  # not redraw the chart. Priority 99 sets the flag after the width (100) and
+  # before the chart renders, so a phone's first draw is already the narrow one.
   commNarrow <- reactiveVal(FALSE)
-  observe(commNarrow(isTRUE((session$clientData$output_commBar_width %||% 1000) < 560)))
+  observe(commNarrow(isTRUE((chart_width("commBar") %||% 1000) < 560)), priority = 99)
 
   output$commBar <- renderPlotly({
     d <- rv$data; req(d)
@@ -1263,13 +1284,6 @@ function(input, output, session) {
       HTML(paste0(body, raw_txt))))
   })
 
-  # Phone-width flag for the trend chart (label rows and font size).
-  trendWidth <- reactiveVal(1000)
-  observe({
-    w <- session$clientData$output_trendPlot_width %||% 1000
-    if (abs(w - isolate(trendWidth())) > 40) trendWidth(w)
-  })
-
   output$trendPlot <- renderPlotly({
     t <- trend_data()
     if (is.null(t) || nrow(t) < 2)
@@ -1277,7 +1291,8 @@ function(input, output, session) {
     kind <- attr(t, "metric_kind") %||% "cpn"
     ytitle <- if (kind == "cpn") "catch per 100 trap-nights" else "individuals caught"
     site <- rv$siteCode %||% input$site %||% ""
-    width <- trendWidth(); narrow <- width < 560
+    # the steadied width (chart_width() above) sets label rows and font size
+    width <- chart_width("trendPlot") %||% 1000; narrow <- width < 560
     # One row per calendar year in range. A year with no row was not sampled, a
     # thin year keeps its value in grey, an unavailable year has no value; the
     # line joins comparable years only, so it never runs across a gap.
@@ -1702,7 +1717,7 @@ function(input, output, session) {
       if (!is.null(cp)) tagList(
         plotlyOutput("climScatter", height = "320px"),
         tags$p(class = "clim-note",
-          if (nrow(cp$m) < 6) sprintf("%d usable year-pairs so far. Six are needed before a direction or a correlation is shown.", nrow(cp$m))
+          if (nrow(cp$m) < 6) sprintf("%d of 6 %s so far.", nrow(cp$m), if (cp$L$lag == 0L) "years" else "year-pairs")
           else if (cp$L$lag == 1L) "Each point is one trapping year, labelled with that year and set against the season the year before. The dashed line is a straight-line fit."
           else "Each point is one trapping year, labelled with that year. The dashed line is a straight-line fit."),
         context),

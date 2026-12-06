@@ -266,3 +266,27 @@ Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, wh
 stands (`CONTEXT` for composition and richness, `HOLD` for any annual series that
 includes 2023). The feed is ready for the Atlas session to adopt; no Driver artifact
 byte changed.
+
+## 2026-12-05 MST - climate layer 2026-12-3 addendum (`drivers/2026-12-3` draft PR)
+
+What changed for Driver use:
+
+- **The stated-driver table is version 2026-12-3** (`R/climate.R` and
+  `data/driver_priors.csv` are byte copies of the suite release). On the
+  `beetle_activity` card no tier changes at any of the 47 sites (45 state no driver, 2
+  show no clear link). Every no-driver card now says what it waits for: GUAN and LAJA
+  gain "catch adjusted for how warm it was while the traps were open", and PUUM gains
+  "a dated list of droughts and storms". The two no-link cards (JORN, SRER) also give
+  the smallest r their record could show (±0.70 and ±0.79).
+- **The build digest covers the card's data.** `data/climate.rds` and
+  `data/driver_priors.csv` are now in `DDL_DIGEST_FILES`, so a deploy that lost
+  either no longer matches the `live` check.
+
+Engineering learning: a refresh that deletes `data/` and unpacks its candidate keeps
+static shared files only because the build job packs its whole checkout. The
+digest is what would catch a later change that packs a narrower tree, so it now
+names both files.
+
+Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
+stands. The card is context on this app's own screen; no Driver artifact byte
+changed.
