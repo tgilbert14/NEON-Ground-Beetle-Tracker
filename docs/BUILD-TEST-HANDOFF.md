@@ -61,7 +61,8 @@ below is retained as historical starting evidence, not current release state.
 
 Amended 2026-12-06 18:15 MST after the lead's second review (the window fix accepted; the
 PDF left one dated note alone on a fourth page and grew eight reports): the **PDF footer**
-bullet below is rewritten for commit `733d26a`, and **Open for the lead** is new.
+bullet below is rewritten for commit `733d26a`. Amended again at 18:20 MST with the lead's
+two decisions (**Lead's decisions**, below) and the change they asked for.
 
 - **Scope:** the lead's review of PR #43, which is not merged: the no-record rule moved with
   the date window. Same worktree and branch (`_b1206/gb-pooled2`, `fix/no-record-pooled-rule`,
@@ -156,26 +157,28 @@ bullet below is rewritten for commit `733d26a`, and **Open for the lead** is new
   to 2021, GUAN and CLBJ windows do not. (2) The chart stays on page 2 at `dbd07ce`'s height
   unless a 1.6 in chart would reach the footer's first line (`footer_height()`); then it
   moves to the top of page 3 and takes the room the effort table and dated notes leave
-  there (`sampling_block_top_max()`, the composer's own break rules), from 1.6 to 2.9 in.
+  there (`sampling_block_top_max()`, the composer's own break rules), from 1.6 to 2.9 in;
+  when they do not fit beside a 1.6 in chart, the report runs onto a fourth page anyway and
+  the chart takes its full 2.9 in.
   Counted over all 47 sites at full coverage against `dbd07ce` (layout log, then
   `pdftotext` and `pdftoppm` page by page, `cmp`): 0 charts over the footer; 42 reports
-  identical to `dbd07ce` on every page in text and pixels; 4 charts on page 3 (CLBJ and
-  OAES at 2.9 in, DSNY and OSBS at 1.6 in); YELL keeps its chart on page 2, at 1.6 in
+  identical to `dbd07ce` on every page in text and pixels; 4 charts on page 3, each at 2.9
+  in (CLBJ, DSNY, OAES, OSBS); YELL keeps its chart on page 2, at 1.6 in
   because of its clause line, and its pages 1 and 3 are identical; page counts equal
   `dbd07ce`'s except DSNY and OSBS, 4 pages, because page 3 next to a 1.6 in chart is short
   of room for their 11-row tables and 10 and 9 dated notes by 1.04 and 0.65 in. Pages whose
-  content is under 1 in tall (`pdftotext -bbox`): one, OSBS page 4 (two 2023 notes, 0.68
-  in). Looked at with
-  `pdftoppm`: DSNY, OSBS, YELL, DELA and SRER, footers clear on every page. The demo bundle
-  and an empty window (DSNY 2013) render without error.
-- **Open for the lead:** (a) 4 charts on page 3, not 5. YELL with its clause line has 1.570
+  content is under 1 in tall (`pdftotext -bbox`): none; DSNY page 4 holds 2.41 in (six
+  notes) and OSBS page 4 2.02 in (five). Looked at with `pdftoppm`: DSNY, OSBS, YELL, DELA
+  and SRER, and DSNY and OSBS pages 3 and 4 again with the full chart, footers clear on
+  every page. The demo bundle and an empty window (DSNY 2013) render without error.
+- **Lead's decisions (18:20 MST):** (a) keep the move rule above; (b) give a moved chart its
+  full 2.9 in when the report grows a page anyway (done in `012de7e`). The
+  evidence behind them: (a) 4 charts on page 3, not 5. YELL with its clause line has 1.570
   in of room, where 14 sites (ABBY, DELA, HARV, JERC, JORN, LAJA, MOAB, NOGP, ORNL, SJER,
   STEI, TALL, UKFS, UNDE) already sat on `dbd07ce`, their 1.6 in charts 0.06 in clear of
   the footer. Moving every chart with under 1.6 in of room (the rule in `f2cb1ff`) moves
   those 15 too: 19 charts on page 3, 28 reports drawn as on `dbd07ce`, DSNY and OSBS still
-  4 pages (measured). (b) OSBS page 4 is 0.68 in. Giving a moved chart its full 2.9 in when
-  the report grows a page anyway leaves DSNY page 4 at 2.41 in and OSBS at 2.02 in
-  (measured); a one-line change, not made, as the brief gives 1.6 in there.
+  4 pages (measured). (b) With a 1.6 in chart, OSBS page 4 held two 2023 notes, 0.68 in.
 - **README:** the climate row's "How it is computed" cell names growing-season rain (Apr to
   Sep) at the sites that state no driver for ground beetles, and monsoon rain only at the
   monsoon-desert sites, JORN and SRER, where it is the stated driver (checked against
@@ -192,7 +195,8 @@ bullet below is rewritten for commit `733d26a`, and **Open for the lead** is new
 - **Local:** `NODE_PATH="$(npm root -g)" BOOT_PORT=7791 bash ci/local.sh` passed on the four
   commits (2 min 52 s): boot ok, phone ok (SRER, then HARV through the picker at 390 px, the
   band named HARV 2,373 ms after Explore), manifest 118 files match. Again on `733d26a`
-  (48 s): boot ok, phone ok (HARV 623 ms), manifest 118 files match.
+  (48 s): boot ok, phone ok (HARV 623 ms), manifest 118 files match. Again on `012de7e`
+  (48 s): boot ok, phone ok (HARV 616 ms), manifest 118 files match.
 - **Seen, not changed:** in a window with no species-level catch (DSNY 2013) the PDF's
   diversity line ends "q0 = - species ... - a single-species catch" (`R/report_pdf.R`, the
   `even_word` line), on `802f262` and here alike. A fix: say "no species-level catch" when
@@ -209,11 +213,11 @@ bullet below is rewritten for commit `733d26a`, and **Open for the lead** is new
   record there is in a long deployment, reads "NA /100TN" (`server.R`, `commBar` label);
   a fix: print "no rate" when the rate is missing.
 - **Not verified:** the deployed app, WebKit and Firefox, a real phone, the live-fetch path.
-- **Next action:** the lead decides (a) and (b) under Open for the lead, then merges PR #43
-  or asks for a change. The four seen-not-changed items go to the next pull request in this
-  repo (the lead's call), with one more seen in the second review: at 1.6 in the closing
-  chart's y-axis title runs into its subtitle (DELA page 2, the same on `dbd07ce`; YELL page
-  2; DSNY and OSBS page 3).
+- **Next action:** the lead merges PR #43 or asks for a change. The four seen-not-changed
+  items go to the next pull request in this repo (the lead's call), with one more seen in
+  the second review: at 1.6 in the closing
+  chart's y-axis title runs into its subtitle (DELA and YELL page 2; the same on DELA's
+  `dbd07ce` page 2).
 
 ## 2026-12-06 16:50 MST - pooled numbers leave out a year with no beetle record (DSNY and OSBS 2013), draft PR / [Claude]
 
