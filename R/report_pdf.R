@@ -145,7 +145,9 @@ chart_community <- function(d) {
     theme_report() + ggplot2::theme(panel.grid.major.y = ggplot2::element_blank(),
       axis.text.y = ggplot2::element_text(face = "italic", colour = PG$ink))
 }
-# Monthly activity-density curve.
+# Monthly activity-density curve. The composer draws it from 1.6 to 2.9 in high;
+# at 1.6 in the panel is about 0.75 in, so the y-axis title is the short unit
+# the species table uses ("/100 TN") and the subtitle spells it out.
 chart_season <- function(d) {
   s <- tryCatch(seasonality(d, by_species = FALSE), error = function(e) NULL)
   if (is.null(s) || !nrow(s)) return(note_gg())
@@ -156,7 +158,7 @@ chart_season <- function(d) {
     ggplot2::geom_point(colour = PG$forest, size = 1.6) +
     ggplot2::expand_limits(y = 0) +
     ggplot2::labs(title = "Seasonal activity-density", subtitle = "Mean catch per 100 trap-nights by month",
-      x = NULL, y = "catch / 100 trap-nights", caption = scope_cap(d)) +
+      x = NULL, y = "/100 TN", caption = scope_cap(d)) +
     theme_report()
 }
 

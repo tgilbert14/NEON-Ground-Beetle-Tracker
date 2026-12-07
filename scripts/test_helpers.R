@@ -816,6 +816,24 @@ assert(length(div_13) == 1L && grepl("dominant species - no ground beetle caught
          !grepl("single-species|no ground beetle|no beetle", div_1314),
        "PDF diversity line: DSNY 2013 says no ground beetle was caught (was \"a single-species catch\"), a catch with no species-level ID says so, and 2013-08 to 2014-12 names its 18 species")
 
+# The composer gives the closing chart (chart_season()) from 1.6 to 2.9 in. At
+# 1.6 in its y-axis title "catch / 100 trap-nights" ran about 1.03 in along a
+# panel about 0.75 in high, up into the subtitle (DELA and YELL page 2). Laid
+# out at 1.6 in on the report's own device, the title must fit along its panel.
+season_fit <- function(d, h = 1.6) {
+  f <- tempfile(fileext = ".pdf"); PDF_DEV(f, width = PG$cw, height = h)
+  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  g <- ggplot2::ggplotGrob(chart_season(d))
+  fixed <- vapply(seq_along(g$heights), function(i) grid::unitType(g$heights[i]) != "null", logical(1))
+  panel <- h - sum(grid::convertHeight(g$heights[fixed], "in", valueOnly = TRUE))
+  yl <- g$grobs[[which(g$layout$name == "ylab-l")]]$children[[1]]
+  c(panel = panel, title = grid::convertWidth(grid::grobWidth(grid::textGrob(yl$label, gp = yl$gp)), "in", valueOnly = TRUE))
+}
+fit_dela <- season_fit(real_site("DELA")); fit_yell <- season_fit(yell)
+assert(fit_dela[["title"]] <= fit_dela[["panel"]] && fit_yell[["title"]] <= fit_yell[["panel"]],
+       sprintf("PDF closing chart at 1.6 in: the y-axis title (%.2f in) fits along the panel (%.2f in) at DELA and YELL",
+               fit_dela[["title"]], fit_dela[["panel"]]))
+
 # ---- the site's stated climate driver (R/climate.R) --------------------------
 # The lead driver comes from the site's climate setting through the stated
 # table, never from a search. Thin years are not used.
