@@ -285,6 +285,12 @@ if (length(oracle)) {
   cat(sprintf("long deployments: %d of %d plot-bouts (%.2f%%); site-years with no rate: %d of %d (%s)\n",
               n_long, n_pb, 100 * n_long / max(1, n_pb), n_unav, n_sy,
               if (n_unav) paste(sort(paste(oy$siteID[oy$unavailable], oy$year[oy$unavailable])), collapse = ", ") else "none"))
+  # A list to read at each refresh, not a check: a new site-year here means
+  # NEON published sampled traps with no carabid record in any of them, and
+  # that year leaves every rate and every pooled number.
+  norec <- if (is.null(oy)) character(0) else sort(paste(oy$siteID[oy$no_record], oy$year[oy$no_record]))
+  cat(sprintf("site-years with no ground beetle record in any trap: %d (%s); listed, not a failure\n",
+              length(norec), if (length(norec)) paste(norec, collapse = ", ") else "none"))
 }
 
 precomputed <- tryCatch(readRDS("data/precomputed.rds"), error = function(e) e)
