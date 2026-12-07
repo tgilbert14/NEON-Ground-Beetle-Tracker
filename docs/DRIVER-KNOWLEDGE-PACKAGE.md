@@ -386,3 +386,21 @@ What changed for Driver use:
   No number, feed column or bundle changes.
 
 Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.
+
+## 2026-12-06 MST - compare-picker addendum (`fix/compare-none-value` draft PR)
+
+What changed for Driver use:
+
+- **The Atlas feed does not change.** No data file changes; `data/annual_signals.rds`
+  keeps md5 `593ff607...`. The branch changes the app's compare picker, the site band in
+  a date window with no ground beetle record, three printed wordings (the PDF diversity
+  line, the long-deployment flag, "no rate" for a species with no rated catch) and the PDF
+  closing chart's axis title. No number, feed column or bundle changes.
+- **Engineering learning for the suite:** Shiny's `selectize-plugin-a11y.js` skips an
+  option whose value is "", so a "none" entry with that value gets no role or id when the
+  list opens from an unfocused field and is never named by `aria-activedescendant` or the
+  live region. Give it a non-empty value held in one constant and read through one helper
+  (Plant Phenology's `CLOCK_ALL_SPECIES` and `clock_species()`, here `COMPARE_NONE` and
+  `compare_site()`). A missing rate prints in words ("no rate"), never "NA".
+
+Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.
