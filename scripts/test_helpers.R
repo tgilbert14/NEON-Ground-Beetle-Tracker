@@ -702,6 +702,68 @@ assert(yrow$trapnights_rate == 8929 && attr(occupancy_table(yell), "n_samp") == 
          nrow(accumulation_by_bout(yell)) == 214L,
        "YELL: rate trap-nights 8,929 and detection over 214 plot-bouts unchanged; accumulation over 214 (was 224)")
 
+# ---- the no-record rule through a date window (filter_window()) -------------
+# The rule judges a year on all of its plot-bouts. A window that ends before a
+# year's first record, or starts after its last, must keep that year's sampled
+# plot-bouts as confirmed zeros: filter_window() marks the rows on the whole
+# table before it cuts them (mark_record_years()). Before this, those plot-bouts
+# read as a year with no record and left every pooled denominator.
+# Made-up site WIN, two plots, three traps open 14 days (42 trap-nights a
+# plot-bout). 2019: no carabid on May 6 or May 20, 4 Carabus nemoralis in P1 on
+# Jul 1, none on Sep 2. 2020: one bout on Jun 1, no carabid in the whole table.
+win_fx <- data.frame(
+  siteID = "WIN",
+  plotID = c("P1", "P2", "P1", "P2", "P1", "P1", "P2", "P1", "P2", "P1", "P2"),
+  collectDate = as.Date(c("2019-05-06", "2019-05-06", "2019-05-20", "2019-05-20",
+                          "2019-07-01", "2019-07-01", "2019-07-01", "2019-09-02", "2019-09-02",
+                          "2020-06-01", "2020-06-01")),
+  taxonID = c(NA, NA, NA, NA, "T2", NA, NA, NA, NA, NA, NA),
+  scientificName = c(NA, NA, NA, NA, "Carabus nemoralis", NA, NA, NA, NA, NA, NA),
+  taxonRank = c(NA, NA, NA, NA, "species", NA, NA, NA, NA, NA, NA),
+  individualCount = c(0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0), trapnights = 42,
+  record_type = c(rep("effort", 4), "catch", rep("effort", 6)),
+  traps_sampled = 3L, effort_records = 3L,
+  effort_status = "valid_sample_collected", stringsAsFactors = FALSE)
+win_d <- clean_beetle(win_fx)
+assert(rate_trapnights(win_d) == 336 && sum(beetle_plot_bouts(win_d)$no_record) == 2L,
+       "WIN, whole table: 2019's 8 plot-bouts are in the rate (336 trap-nights), 2020's 2 have no record")
+win_lead <- filter_window(win_d, "2019-01-01", "2019-06-30")
+assert(!any(beetle_plot_bouts(win_lead)$no_record) && identical(rate_trapnights(win_lead), 168),
+       "a window that ends before 2019's first record keeps its 4 zero-catch plot-bouts in the rate: 168 trap-nights (was none)")
+win_sea <- seasonality(win_lead)
+assert(!is.null(win_sea) && identical(win_sea$mon, 5L) && win_sea$cpn == 0 &&
+         identical(site_index_row(win_lead, "WIN")$cpn, 0) && !is.null(.beetle_cpn_series(win_lead)),
+       "in that window May is a sampled month with no catch (0), and the site rate and driver series read 0, not missing")
+win_tail <- filter_window(win_d, "2019-08-01", "2019-12-31")
+assert(!any(beetle_plot_bouts(win_tail)$no_record) && identical(rate_trapnights(win_tail), 84),
+       "a window that starts after 2019's last record keeps its 2 zero-catch plot-bouts: 84 trap-nights (was none)")
+assert(identical(rate_trapnights(filter_window(win_lead, "2019-05-01", "2019-05-10")), 84),
+       "a window of a window keeps the whole table's answer: 84 trap-nights")
+win_both <- filter_window(win_d, "2019-06-01", "2020-12-31")
+assert(sum(beetle_plot_bouts(win_both)$no_record) == 2L && identical(rate_trapnights(win_both), 168) &&
+         is.na(rate_trapnights(filter_window(win_d, "2020-01-01", "2020-12-31"))),
+       "a year with no record in the whole table stays out of the rate inside any window")
+assert(is.na(rate_trapnights(win_d[win_d$date <= as.Date("2019-06-30"), , drop = FALSE])),
+       "rows cut without filter_window() carry no mark and are judged on their own plot-bouts")
+# GUAN, RELEASE-2026: the window from its first bout to 2018-09-16 ends the day
+# before 2018's first record. 100 plot-bouts of 2018 fall in it.
+guan <- real_site("GUAN")
+guan_w <- filter_window(guan, "2015-10-19", "2018-09-16")
+guan_pb <- beetle_plot_bouts(guan_w)
+guan_full <- beetle_plot_bouts(guan)
+guan_full <- guan_full[as.Date(guan_full$collectDate) <= as.Date("2018-09-16"), , drop = FALSE]
+assert(nrow(guan_pb) == 360L && !any(guan_pb$no_record) &&
+         identical(.plot_bout_key(guan_pb)[guan_pb$no_record], .plot_bout_key(guan_full)[guan_full$no_record]) &&
+         rate_trapnights(guan_w) == 18186 && near(site_index_row(guan_w, "GUAN")$cpn, 100 * 10 / 18186),
+       "GUAN 2015-10-19 to 2018-09-16: 360 plot-bouts, none flagged, as in the full record; 18,186 rate trap-nights (was 100 flagged, 14,000)")
+# DSNY 2013 has no record in the full record, so a window holding it alone has
+# no rate, and a window starting inside it rates 2014 only.
+dsny_13 <- filter_window(pool_d$DSNY, "2013-01-01", "2013-12-31")
+dsny_1314 <- filter_window(pool_d$DSNY, "2013-08-01", "2014-12-31")
+assert(all(beetle_plot_bouts(dsny_13)$no_record) && is.na(rate_trapnights(dsny_13)) &&
+         sum(beetle_plot_bouts(dsny_1314)$no_record) == 39L && rate_trapnights(dsny_1314) == 4901,
+       "DSNY: a 2013 window has no rate; 2013-08-01 to 2014-12-31 rates 2014's 4,901 trap-nights")
+
 # ---- the site's stated climate driver (R/climate.R) --------------------------
 # The lead driver comes from the site's climate setting through the stated
 # table, never from a search. Thin years are not used.

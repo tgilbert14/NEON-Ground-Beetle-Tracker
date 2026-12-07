@@ -83,6 +83,16 @@ For an eligible scope:
   DSNY and 1,044 to 995 at OSBS; the accumulation curve over 964 to 896, 1,064 to
   1,015, and 224 to 214 at YELL, whose 2022 has no record and was all long
   deployments. A site with no carabid record in any year has no pooled rate.
+- The date window does not move the rule (a lead decision, 2026-12-06). A site-year
+  is judged on the site's whole loaded record: `filter_window()` marks every row
+  with its site-year's answer (`mark_record_years()`, column `year_has_record`)
+  before it cuts, and `beetle_plot_bouts()` keeps the mark wherever a row carries
+  it. A window that ends before a year's first record, or starts after its last,
+  keeps that year's sampled plot-bouts as confirmed zeros. A table that never went
+  through a window (a bundle, the precompute, the feed, a test fixture) carries no
+  mark and is judged on its own rows. Before the fix, GUAN 2015-10-19 to
+  2018-09-16 flagged 100 of its 360 plot-bouts and rated over 14,000 trap-nights;
+  the whole-record answer is none flagged and 18,186.
 - A site-year is thin when its trap-nights, after long deployments leave, are under
   half the site's median year. A thin year is drawn grey, keeps its value, and is
   left out of every trend fit and verdict.
@@ -287,3 +297,10 @@ own helpers, under the suite feed contract `neon-annual-signals-v1`:
     pooled trap-nights and rate on its own, checks them against the site index, the
     range-map table and the search index, and carries a fixture for the rule
     (100 x 76 / 336, not / 504).
+13. The rule through a date window, in `scripts/test_helpers.R`: a made-up year
+    whose first two bouts caught nothing, windowed to end before its first record,
+    keeps those plot-bouts in the denominator (168 trap-nights, none flagged); a
+    window of a window keeps the whole-record answer; a plain subset that skipped
+    the window is judged on its own rows; GUAN 2015-10-19 to 2018-09-16 flags none
+    of its 360 plot-bouts and rates over 18,186 trap-nights; DSNY 2013 alone has no
+    rate, and a window starting inside it keeps 2014's 4,901 trap-nights.

@@ -216,14 +216,26 @@ long_deployment <- function(trapnights, traps_sampled) {
 
 .plot_bout_key <- function(d) paste(d$siteID, d$plotID, as.character(d$collectDate), sep = "|")
 
+# The no-record rule judges a site-year on all of its plot-bouts. A date window
+# can cut a year before its first record or after its last, and the rows left
+# in the window would then read as a year with no record. So filter_window()
+# first marks every row with its site-year's answer on the whole table it is
+# given (mark_record_years(), column RECORD_YEAR_MARK), and beetle_plot_bouts()
+# keeps that answer wherever a row carries the mark. The mark travels with the
+# rows through every later subset. Rows that never went through a window carry
+# no mark, and the rule reads their own plot-bouts.
+RECORD_YEAR_MARK <- "year_has_record"
+
 # One row per sampled plot x bout: siteID, plotID, collectDate, trapnights,
 # traps_sampled, year, mon, ym, days_per_trap, long, has_record, no_record. New
 # bundles read the explicit effort anchors; legacy bundles fall back to the
 # effort copied onto catch rows.
 #   has_record  the plot-bout holds at least one carabid record
-#   no_record   no sampled plot-bout of its site-year holds one (NO_RECORD_REASON).
-#               This is the one place the rule is written: beetle_site_years()
-#               and beetle_confirmed_plot_bouts() read these two columns.
+#   no_record   no sampled plot-bout of its site-year holds one (NO_RECORD_REASON);
+#               on marked rows, the answer the whole table gave (RECORD_YEAR_MARK).
+#               This is the one place the rule is written: beetle_site_years(),
+#               beetle_confirmed_plot_bouts() and mark_record_years() read these
+#               two columns.
 beetle_plot_bouts <- function(d) {
   if (is.null(d) || !nrow(d) || !"trapnights" %in% names(d)) return(NULL)
   e <- if (effort_opportunity_complete(d)) beetle_effort_rows(d) else d
@@ -232,6 +244,8 @@ beetle_plot_bouts <- function(d) {
   u <- data.frame(siteID = e$siteID, plotID = e$plotID, collectDate = e$collectDate,
                   trapnights = suppressWarnings(as.numeric(e$trapnights)),
                   traps_sampled = suppressWarnings(as.integer(e$traps_sampled)),
+                  year_mark = if (RECORD_YEAR_MARK %in% names(e)) as.logical(e[[RECORD_YEAR_MARK]])
+                              else rep(NA, nrow(e)),
                   stringsAsFactors = FALSE)
   u <- u[is.finite(u$trapnights) & u$trapnights > 0 & !is.na(u$collectDate), , drop = FALSE]
   u <- u[!duplicated(u[, c("siteID", "plotID", "collectDate", "trapnights")]), , drop = FALSE]
@@ -249,8 +263,35 @@ beetle_plot_bouts <- function(d) {
   u$has_record <- .plot_bout_key(u) %in%
     (if (!is.null(ca) && nrow(ca)) unique(.plot_bout_key(ca)) else character(0))
   site_year <- paste(u$siteID, u$year, sep = "|")
-  u$no_record <- !(site_year %in% site_year[u$has_record])
+  u$no_record <- ifelse(is.na(u$year_mark), !(site_year %in% site_year[u$has_record]), !u$year_mark)
+  u$year_mark <- NULL
   u
+}
+
+# Mark every row with whether its site-year holds a carabid record in this whole
+# table (RECORD_YEAR_MARK), read from beetle_plot_bouts(). Call it on the site's
+# whole loaded record; filter_window() does so before it cuts the rows.
+mark_record_years <- function(d) {
+  if (is.null(d) || !nrow(d)) return(d)
+  if (RECORD_YEAR_MARK %in% names(d)) d[[RECORD_YEAR_MARK]] <- NULL
+  pb <- beetle_plot_bouts(d)
+  if (is.null(pb) || !nrow(pb)) return(d)
+  with_record <- unique(paste(pb$siteID, pb$year, sep = "|")[!pb$no_record])
+  sid <- if ("siteID" %in% names(d)) d$siteID else rep(NA_character_, nrow(d))
+  yr <- as.integer(format(as.Date(substr(as.character(d$collectDate), 1, 10)), "%Y"))
+  d[[RECORD_YEAR_MARK]] <- paste(sid, yr, sep = "|") %in% with_record
+  d
+}
+
+# Filter a cleaned table to a [start, end] date window. The rows are marked on
+# the whole table first (mark_record_years()), so a year the window cuts before
+# its first record keeps its sampled plot-bouts as confirmed zeros. A table that
+# already carries the mark keeps it: it came from a whole record.
+filter_window <- function(d, start_date, end_date) {
+  if (is.null(d) || !"date" %in% names(d)) return(d)
+  if (nrow(d) && !RECORD_YEAR_MARK %in% names(d)) d <- mark_record_years(d)
+  lo <- as.Date(start_date); hi <- as.Date(end_date)
+  d[!is.na(d$date) & d$date >= lo & d$date <= hi, , drop = FALSE]
 }
 
 # The plot-bouts whose outcome is confirmed: every sampled plot-bout except
