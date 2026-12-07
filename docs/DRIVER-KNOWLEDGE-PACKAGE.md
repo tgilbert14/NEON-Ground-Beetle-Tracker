@@ -365,3 +365,20 @@ What changed for Driver use (the lead's second decision of 2026-12-06):
 
 Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
 stands. The Atlas reads the feed, which is unchanged. No Driver artifact byte changed.
+
+## 2026-12-06 MST - date-window addendum (`fix/no-record-pooled-rule`, second round)
+
+What changed for Driver use:
+
+- **The Atlas feed does not change.** The feed is built from whole site bundles, which
+  never pass through the app's date window. Built twice from this branch, it has the same
+  bytes as on `802f262` and `dbd07ce` (md5 `593ff607...`).
+- **The app's date window no longer moves the no-record rule.** A site-year is judged on
+  the site's whole loaded record and the answer is carried through the window
+  (`filter_window()`, `mark_record_years()`). Inside a window, the app's pooled numbers now
+  agree with the whole record: GUAN 2015-10-19 to 2018-09-16 rates over 18,186
+  trap-nights, not 14,000. Engineering learning for the suite: a rule that judges a group
+  of rows (a site-year) has to be decided before any row subset and carried on the rows,
+  or a subset changes the answer.
+
+Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.
