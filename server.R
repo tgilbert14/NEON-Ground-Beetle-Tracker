@@ -103,16 +103,22 @@ function(input, output, session) {
   }, ignoreNULL = TRUE)
 
   # ---- compare-site picker (optional second site to contrast) -------------
+  # "(no comparison)" is COMPARE_NONE (global.R): first in every refill and the
+  # value to fall back on. Every read of input$compareSite goes through
+  # compare_site() (global.R), which reads that value, "" (Backspace) and
+  # anything that is not a bundled site as no comparison.
   .siteChoices <- function(exclude = NULL) {
     sc <- available_sites(); sc <- sc[sc != (exclude %||% "")]
     labs <- vapply(sc, function(s) { m <- neon_sites[neon_sites$site == s, ]
       if (nrow(m)) sprintf("%s · %s", s, m$name) else s }, character(1))
-    c("(no comparison)" = "", stats::setNames(sc, labs))
+    c(COMPARE_NONE, stats::setNames(sc, labs))
   }
-  updateSelectInput(session, "compareSite", choices = .siteChoices(.firstSite), selected = "")
+  updateSelectInput(session, "compareSite", choices = .siteChoices(.firstSite),
+                    selected = unname(COMPARE_NONE))
+  # A site switch keeps the comparison unless it names the new site itself.
   observeEvent(input$site, {
-    keep <- if (!is.null(input$compareSite) && nzchar(input$compareSite) &&
-                !identical(input$compareSite, input$site)) input$compareSite else ""
+    keep <- compare_site(input$compareSite, setdiff(available_sites(), input$site)) %||%
+      unname(COMPARE_NONE)
     updateSelectInput(session, "compareSite", choices = .siteChoices(input$site), selected = keep)
   }, ignoreInit = TRUE)
 
@@ -376,22 +382,22 @@ function(input, output, session) {
 
   # Optional comparison site, loaded over its full coverage. Effort-normalised
   # metrics (catch per 100 trap-nights) keep the contrast fair across year spans.
+  # compareSel() is the compared site's code, or NULL for no comparison
+  # (compare_site() in global.R); the charts' series names read it too.
+  compareSel <- reactive(compare_site(input$compareSite))
   compareData <- reactive({
-    s <- input$compareSite
-    if (is.null(s) || !nzchar(s)) return(NULL)
+    s <- compareSel(); if (is.null(s)) return(NULL)
     d <- load_site_bundle(s)
     if (is.null(d) || !nrow(d)) return(NULL)
     d
   })
 
-  # Picking a comparison only changes the Diversity & Seasonality charts, so give
-  # immediate feedback: hop to a compare-enabled tab (if not already on one) and
-  # announce what's being compared — no submit button needed, it's live.
-  observeEvent(input$compareSite, {
-    s <- input$compareSite
-    if (is.null(s) || !nzchar(s)) return()
+  # Picking a comparison only changes the Diversity & Seasonality charts, so say
+  # at once what is being compared; there is no submit button. Picking "(no
+  # comparison)" or clearing the field (compareSel() is NULL) says nothing.
+  observeEvent(compareSel(), {
     showNotification(sprintf("Comparing %s vs %s, shown on the Diversity & Seasonality tabs.",
-      input$site, s), type = "message", duration = 5)
+      input$site, compareSel()), type = "message", duration = 5)
   }, ignoreInit = TRUE)
 
   # ---- Surprise me: hop to a random site (fun, low-friction exploration) ---
@@ -1131,6 +1137,7 @@ function(input, output, session) {
     qlab <- c("q0\nrichness", "q1\ncommon", "q2\ndominant")
     cmp <- compareData()
     if (!is.null(cmp)) {                       # two-site grouped comparison
+      cs <- compareSel()                       # the compared site's code
       hb <- hill_numbers(sp_counts(cmp))
       # Hill q0/q1/q2 scale with sample size and are NOT rarefied here, and the
       # compare site loads over its FULL coverage while the main site honours the
@@ -1140,16 +1147,16 @@ function(input, output, session) {
       span <- function(x) { yr <- suppressWarnings(range(x$year, na.rm = TRUE))
         if (!all(is.finite(yr))) "" else if (yr[1] == yr[2]) as.character(yr[1]) else paste0(yr[1], "\U2013", yr[2]) }
       cap <- sprintf("%s: %s ind \U00B7 %s     %s: %s ind \U00B7 %s.   Richness (q0) rises with sample size; sites are not rarefied to equal n",
-        input$site, fmt_int(nA), span(d), input$compareSite, fmt_int(nB), span(cmp))
+        input$site, fmt_int(nA), span(d), cs, fmt_int(nB), span(cmp))
       return(plot_ly() %>%
         add_trace(x = qlab, y = c(hn$q0, hn$q1, hn$q2), type = "bar", name = input$site,
                   marker = list(color = "#36d98a"), text = round(c(hn$q0, hn$q1, hn$q2), 1),
                   textposition = "outside", cliponaxis = FALSE,
                   hovertemplate = paste0("<b>", input$site, "</b><br>%{x}: %{y:.2f}<extra></extra>")) %>%
-        add_trace(x = qlab, y = c(hb$q0, hb$q1, hb$q2), type = "bar", name = input$compareSite,
+        add_trace(x = qlab, y = c(hb$q0, hb$q1, hb$q2), type = "bar", name = cs,
                   marker = list(color = "#d98a3c"), text = round(c(hb$q0, hb$q1, hb$q2), 1),
                   textposition = "outside", cliponaxis = FALSE,
-                  hovertemplate = paste0("<b>", input$compareSite, "</b><br>%{x}: %{y:.2f}<extra></extra>")) %>%
+                  hovertemplate = paste0("<b>", cs, "</b><br>%{x}: %{y:.2f}<extra></extra>")) %>%
         plotly_theme() %>%
         plotly::layout(barmode = "group", xaxis = list(title = ""),
                        yaxis = list(title = "effective species"), margin = list(t = 56),
@@ -1792,6 +1799,7 @@ function(input, output, session) {
     d <- rv$data; req(d)
     cmp <- compareData()
     if (!is.null(cmp)) {                       # contrast two sites' activity curves
+      cs <- compareSel()                       # the compared site's code
       sA <- seasonality(d, by_species = FALSE)
       sB <- seasonality(cmp, by_species = FALSE)
       if ((is.null(sA) || !nrow(sA)) && (is.null(sB) || !nrow(sB)))
@@ -1806,12 +1814,12 @@ function(input, output, session) {
           hovertemplate = paste0("<b>", input$site, "</b><br>%{x}: %{y:.1f} /100TN<extra></extra>"))
       }
       if (!is.null(sB) && nrow(sB)) {
-        tipB <- pin_card_html(title = paste0(input$compareSite, " \U00B7 ", month.name[sB$mon]),
+        tipB <- pin_card_html(title = paste0(cs, " \U00B7 ", month.name[sB$mon]),
           lines = sprintf("%.1f per 100 trap-nights", sB$cpn), tag = paste0("B-", sB$mon))
         p <- p %>% add_trace(x = month.abb[sB$mon], y = sB$cpn, type = "scatter",
-          mode = "lines+markers", name = input$compareSite, customdata = tipB,
+          mode = "lines+markers", name = cs, customdata = tipB,
           line = list(color = "#d98a3c", width = 3, dash = "dot"), marker = list(size = 7, color = "#d98a3c"),
-          hovertemplate = paste0("<b>", input$compareSite, "</b><br>%{x}: %{y:.1f} /100TN<extra></extra>"))
+          hovertemplate = paste0("<b>", cs, "</b><br>%{x}: %{y:.1f} /100TN<extra></extra>"))
       }
       return(plotly_theme(p) %>% plotly::layout(
         xaxis = list(title = "", categoryorder = "array", categoryarray = month.abb),

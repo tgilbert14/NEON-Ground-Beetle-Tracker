@@ -119,6 +119,19 @@ available_sites <- function() {
   sort(unique(c(bundled, demo)))
 }
 
+# The compare picker's "(no comparison)" entry, built in ui.R and refilled in
+# server.R. It has a value of its own: selectize leaves an entry whose value is
+# "" out of its list unless allowEmptyOption is on, and Shiny's
+# selectize-plugin-a11y.js neither labels nor announces such an entry.
+# Backspace still sends "", so compare_site() reads both as no comparison
+# (NULL), as it does any value that is not one of `sites`; otherwise it returns
+# the site code. Every read of input$compareSite goes through it
+# (scripts/test_server_restore.R).
+COMPARE_NONE <- c("(no comparison)" = "(none)")
+compare_site <- function(x, sites = available_sites()) {
+  if (length(x) != 1L || is.na(x) || x %in% c("", COMPARE_NONE) || !(x %in% sites)) NULL else x
+}
+
 # ---- environmental overlays (co-located NEON products) --------------------
 # Reused verbatim from the Small Mammal Tracker: the SAME monthly per-site env
 # bundles (data/env/<SITE>.rds — precip / air temp / plant phenology) work here,

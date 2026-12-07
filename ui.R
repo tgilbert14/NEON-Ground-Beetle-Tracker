@@ -228,14 +228,16 @@ ui <- bslib::page_fillable(
               " Picking a site loads it automatically. The date window snaps to that site's coverage. Narrow it and tap Explore to zoom in."),
         uiOutput("srcNote"),
         div(class = "compare-pick",
-          # allowEmptyOption lists "(no comparison)" (value "") so a comparison
-          # can be turned off; selectInput() with choices = NULL never sent ""
-          # (scripts/test_server_restore.R, case vii). The placeholder keeps the
-          # words on the empty control before anything is picked.
+          # "(no comparison)" is COMPARE_NONE (global.R), a value of its own, so
+          # selectize lists it and its screen reader plugin labels and announces
+          # it. Backspace sends "", which server.R also reads as no comparison
+          # (compare_site()), and the placeholder then keeps the words on the
+          # field. selectInput() would mark the control nonempty and put the old
+          # site back after Backspace (scripts/test_server_restore.R, case vii).
           selectizeInput("compareSite",
             label = tagList(bs_icon("layers-half"), " Compare with (optional)"),
-            choices = NULL, width = "100%",
-            options = list(allowEmptyOption = TRUE, placeholder = "(no comparison)")),
+            choices = COMPARE_NONE, width = "100%",
+            options = list(placeholder = names(COMPARE_NONE))),
           div(class = "demo-hint", bs_icon("info-circle"),
               " Overlaid on the Diversity & Seasonality tabs."))),
 
