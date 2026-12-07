@@ -189,11 +189,41 @@ footer_lines <- function(footer_full = FALSE) {
           "(Gotelli & Colwell 2001). Richness counts species-level IDs only; abundance keeps all taxa.") else FOOT
   wrap_to_width(ascii(ftxt), 7, PG$cw)
 }
-# Inches to keep clear above the content bottom for the footer new_page() draws:
-# its lines sit 0.12 in apart from 0.04 in up, in 7 pt type, plus a 0.09 in gap.
-# Never less than the 0.35 in the closing chart has always left.
+# Inches from the content bottom to the top of the footer's first line, as
+# new_page() draws it: lines 0.12 in apart from 0.04 in up, in 7 pt type.
+footer_height <- function(footer_full = FALSE) {
+  (length(footer_lines(footer_full)) - 1) * 0.12 + 0.04 + 7 / 72
+}
+# Inches to keep clear above the content bottom: the footer plus a 0.09 in gap,
+# and never less than 0.35 in. A closing chart held at its 1.6 in floor may run
+# into this gap but never past footer_height().
 footer_reserve <- function(footer_full = FALSE) {
-  max(0.35, (length(footer_lines(footer_full)) - 1) * 0.12 + 0.04 + 7 / 72 + 0.09)
+  max(0.35, footer_height(footer_full) + 0.09)
+}
+# The furthest down a page the "How this site was sampled" block (heading,
+# effort table, legend, dated notes) can start and still end on that page, by
+# the page breaks the composer uses: a table row ends above PG$ch - 0.45
+# (draw_table()), a dated note starts no lower than PG$ch - 1.0, and no line
+# passes footer_reserve(). The heights are draw_h4()'s (0.24), draw_table()'s
+# (0.26 header, 0.205 a row, 0.12 after) and draw_para()'s (PG$lineH a line).
+sampling_block_top_max <- function(tab, note_txt) {
+  lines_h <- function(txt, fs) length(wrap_to_width(ascii(txt), fs, PG$cw)) * PG$lineH
+  bottom <- PG$ch - footer_reserve()
+  off <- 0.24 + 0.26 + nrow(tab) * 0.205
+  top <- PG$ch - 0.45 - off
+  off <- off + 0.12 + lines_h(EFFORT_TABLE_LEGEND, 8.5)
+  top <- min(top, bottom - off)
+  off <- off + 0.14
+  if (length(note_txt)) {
+    off <- off + 0.24
+    for (txt in note_txt) {
+      top <- min(top, PG$ch - 1.0 - off)
+      off <- off + lines_h(txt, 9)
+      top <- min(top, bottom - off)
+      off <- off + 0.06
+    }
+  }
+  top
 }
 embed_chart <- function(p, yTop, height_in) {
   vp <- viewport(x = unit(0, "npc"), y = gy(yTop), width = unit(PG$cw, "in"),
@@ -271,9 +301,15 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL, si
                     colx = c(0.00, 0.50, 0.68, 0.85), yTop = y, faces = c(3, 1, 1, 1), repeat_header = rh)
     more_n <- nrow(spct) - nrow(sp_show)
     if (more_n > 0) y <- draw_para(sprintf("+ %d more species recorded", more_n), y, 9, PG$muted, 3)
+    # The no-record clause prints only when this report's rows hold a plot-bout
+    # of a year with no beetle record in any trap, as the caption's "(N in the
+    # rates)" prints only when the rates leave trap-nights out.
+    pb <- tryCatch(beetle_plot_bouts(d), error = function(e) NULL)
+    no_rec <- !is.null(pb) && any(pb$no_record %in% TRUE)
     y <- draw_para(paste("Catch per 100 trap-nights (/100 TN) uses every valid collected trap opportunity except",
-      "traps left open more than 3 weeks and the traps of a year with no beetle record in any trap.",
-      "Detected is the share of those plot x bouts with a catch,",
+      if (no_rec) paste("traps left open more than 3 weeks and the traps of a year with no beetle record in any trap.",
+                        "Detected is the share of those plot x bouts with a catch,")
+      else "traps left open more than 3 weeks. Detected is the share of sampled plot x bouts with a catch,",
       "not detection-corrected occupancy; a plot x bout is 4 traps before 2018 and 3 after."), y, 8.5, PG$muted)
   } else y <- draw_para("No species-level identifications in this window.", y, 9.5, PG$muted)
 
@@ -364,21 +400,32 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL, si
         top$label, top$r, top$lag, top$n, ptxt), y, 9.5, PG$muted)
     }
   }
-  # The closing chart takes the room left above the footer, at most 2.9 in. With
-  # less than 1.6 in left (a long species list plus the trend and driver notes),
-  # it moves to the top of page 3 at full height, above the effort table. It
-  # never covers the footer.
-  room <- PG$ch - footer_reserve() - y
-  chart_moved <- room < 1.6
-  if (chart_moved) { new_page(3, label); y <- 0.5 }
-  y <- embed_chart(chart_season(d), y, height_in = if (chart_moved) 2.9 else min(2.9, room))
-
-  # ---------- PAGE 3: how this site was sampled ----------
-  # The printed twin of the app's "How this site was sampled" view: effort by
-  # year from the bundle and the site's dated notes (R/sampling_notes.R).
+  # Page 3 is the printed twin of the app's "How this site was sampled" view:
+  # effort by year from the bundle and the site's dated notes
+  # (R/sampling_notes.R). Read here, before the closing chart is placed.
   eb <- if (exists("effort_by_year")) effort_by_year(sy, site) else NULL
   tab <- if (!is.null(eb)) effort_table_display(eb, times = "x") else NULL
-  if (!is.null(tab) && nrow(tab)) {
+  if (!is.null(tab) && !nrow(tab)) tab <- NULL
+  notes <- if (!is.null(tab)) sampling_notes_for(site %||% "", years = eb$year[eb$status != "not sampled"])
+  note_txt <- if (!is.null(notes) && nrow(notes))
+    sprintf("%s. %s (%s)", note_when(notes$start, notes$end), notes$text, notes$source_label) else character(0)
+
+  # The closing chart takes the room left above the footer reserve, at most
+  # 2.9 in and at least 1.6 in. When a 1.6 in chart would reach the footer, it
+  # moves to the top of page 3 and takes the room the effort table and the dated
+  # notes leave there (sampling_block_top_max()), at most 2.9 in and at least
+  # 1.6 in. Page 3 runs onto a fourth page only when they do not fit beside a
+  # 1.6 in chart.
+  chart_moved <- y + 1.6 > PG$ch - footer_height()
+  if (chart_moved) {
+    new_page(3, label); y <- 0.5
+    room <- if (is.null(tab)) PG$ch - footer_reserve() - y
+            else sampling_block_top_max(tab, note_txt) - 0.18 - y
+  } else room <- PG$ch - footer_reserve() - y
+  y <- embed_chart(chart_season(d), y, height_in = min(2.9, max(1.6, room)))
+
+  # ---------- PAGE 3: how this site was sampled ----------
+  if (!is.null(tab)) {
     if (!chart_moved) { new_page(3, label); y <- 0.5 }
     y <- draw_h4("How this site was sampled", y)
     rh <- function() { new_page(3, label); 0.5 }
@@ -386,13 +433,11 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL, si
     y <- draw_table(names(tab), rows, colx = c(0.00, 0.10, 0.27, 0.38, 0.62), yTop = y,
                     repeat_header = rh)
     y <- draw_para(EFFORT_TABLE_LEGEND, y, 8.5, PG$muted, gapAfter = 0.14)
-    notes <- sampling_notes_for(site %||% "", years = eb$year[eb$status != "not sampled"])
-    if (!is.null(notes) && nrow(notes)) {
+    if (length(note_txt)) {
       y <- draw_h4("Dated notes", y)
-      for (i in seq_len(nrow(notes))) {
+      for (txt in note_txt) {
         if (y > PG$ch - 1.0) { new_page(4, label); y <- 0.5 }
-        y <- draw_para(sprintf("%s. %s (%s)", note_when(notes$start[i], notes$end[i]), notes$text[i],
-                               notes$source_label[i]), y, 9, gapAfter = 0.06)
+        y <- draw_para(txt, y, 9, gapAfter = 0.06)
       }
     }
   }
