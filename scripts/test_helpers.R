@@ -764,6 +764,31 @@ assert(all(beetle_plot_bouts(dsny_13)$no_record) && is.na(rate_trapnights(dsny_1
          sum(beetle_plot_bouts(dsny_1314)$no_record) == 39L && rate_trapnights(dsny_1314) == 4901,
        "DSNY: a 2013 window has no rate; 2013-08-01 to 2014-12-31 rates 2014's 4,901 trap-nights")
 
+# ---- the PDF report in a window with no beetle (R/report_pdf.R) ------------
+# The report's diversity line named "a single-species catch" whenever q0 had no
+# value, so the DSNY 2013 window, which holds 68 sampled plot-bouts and no
+# beetle, read as a one-species catch. It now says no ground beetle was caught.
+# The composer's own paragraphs are recorded as it draws them.
+source("R/report_pdf.R")
+report_paras <- function(d, label) {
+  said <- character(0)
+  real_draw_para <- draw_para
+  assign("draw_para", function(txt, ...) { said <<- c(said, txt); real_draw_para(txt, ...) }, envir = globalenv())
+  on.exit(assign("draw_para", real_draw_para, envir = globalenv()), add = TRUE)
+  f <- tempfile(fileext = ".pdf"); on.exit(unlink(f), add = TRUE)
+  suppressWarnings(render_beetle_report(f, d, label, FALSE, site = "DSNY"))
+  said
+}
+div_13 <- grep("^Hill numbers", report_paras(dsny_13, "DSNY 2013"), value = TRUE)
+div_1314 <- grep("^Hill numbers", report_paras(dsny_1314, "DSNY 2013-2014"), value = TRUE)
+genus_only <- dsny_1314; genus_only$species_level <- FALSE     # the same catch, none named to species
+div_genus <- grep("^Hill numbers", report_paras(genus_only, "DSNY genus only"), value = TRUE)
+assert(length(div_13) == 1L && grepl("dominant species - no ground beetle caught.", div_13, fixed = TRUE) &&
+         length(div_genus) == 1L && grepl("dominant species - no beetle identified to species.", div_genus, fixed = TRUE) &&
+         length(div_1314) == 1L && grepl("q0 = 18 species", div_1314, fixed = TRUE) &&
+         !grepl("single-species|no ground beetle|no beetle", div_1314),
+       "PDF diversity line: DSNY 2013 says no ground beetle was caught (was \"a single-species catch\"), a catch with no species-level ID says so, and 2013-08 to 2014-12 names its 18 species")
+
 # ---- the site's stated climate driver (R/climate.R) --------------------------
 # The lead driver comes from the site's climate setting through the stated
 # table, never from a search. Thin years are not used.

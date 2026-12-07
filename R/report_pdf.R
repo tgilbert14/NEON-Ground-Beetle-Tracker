@@ -267,7 +267,11 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL, si
     c(if (is.finite(tn)) format(round(tn), big.mark = ",") else "-", "trap-nights")), y, ncol = 4)
 
   y <- draw_h4("Diversity", y)
-  even_word <- if (is.na(hn$even)) "a single-species catch"
+  # q0 has no value when no beetle is identified to species: in a window with
+  # no catch at all (DSNY 2013) that is no ground beetle caught.
+  even_word <- if (is.na(hn$q0)) {
+                 if (n_ind > 0) "no beetle identified to species" else "no ground beetle caught"
+               } else if (is.na(hn$even)) "a single-species catch"
                else if (hn$even >= 0.6) "an even community"
                else if (hn$even >= 0.35) "a moderately uneven community"
                else "a community dominated by a few species"
