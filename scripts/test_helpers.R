@@ -764,6 +764,21 @@ assert(all(beetle_plot_bouts(dsny_13)$no_record) && is.na(rate_trapnights(dsny_1
          sum(beetle_plot_bouts(dsny_1314)$no_record) == 39L && rate_trapnights(dsny_1314) == 4901,
        "DSNY: a 2013 window has no rate; 2013-08-01 to 2014-12-31 rates 2014's 4,901 trap-nights")
 
+# ---- the long-deployment flag's days (beetle_qc()) ---------------------------
+# The flag printed "stayed open 28 to 28 days on average" when its plot-bouts
+# all ran the same length (GUAN's 10 long plot-bouts; DSNY 2013's one). One
+# number when the two ends round the same, and "this plot-bout" for one.
+long_detail <- function(d) {
+  f <- Filter(function(x) identical(x$key, "longdeploy"), beetle_qc(d)$flags)
+  if (length(f) == 1L) f[[1]]$detail else NA_character_
+}
+ld_guan <- long_detail(guan_w); ld_dsny <- long_detail(dsny_13); ld_yell <- long_detail(yell)
+assert(startsWith(ld_guan, "Traps in these plot-bouts stayed open 28 days on average (the usual bout here ran 14).") &&
+         startsWith(ld_dsny, "Traps in this plot-bout stayed open 28 days on average") &&
+         startsWith(ld_yell, "Traps in these plot-bouts stayed open 118 to 119 days on average") &&
+         !grepl("28 to 28", paste(ld_guan, ld_dsny)),
+       "long-deployment flag: one number when the ends are equal (GUAN 28, DSNY 2013's one plot-bout 28), a range when not (YELL 118 to 119)")
+
 # ---- the PDF report in a window with no beetle (R/report_pdf.R) ------------
 # The report's diversity line named "a single-species catch" whenever q0 had no
 # value, so the DSNY 2013 window, which holds 68 sampled plot-bouts and no

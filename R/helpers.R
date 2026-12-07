@@ -1422,9 +1422,12 @@ beetle_qc <- function(d) {
     sy$year[sy$unavailable_why %in% "long"] else sy$year[sy$unavailable %in% TRUE]
   title <- sprintf("%d plot-bout%s left open more than %d days", nrow(lp),
                    if (nrow(lp) == 1) "" else "s", LONG_DEPLOYMENT_DAYS)
+  # One number when the shortest and longest round the same (GUAN: 28 days).
+  lo <- sprintf("%.0f", min(lp$days_per_trap)); hi <- sprintf("%.0f", max(lp$days_per_trap))
   detail <- paste0(
-    sprintf("Traps in these plot-bouts stayed open %.0f to %.0f days on average%s. ",
-            min(lp$days_per_trap), max(lp$days_per_trap),
+    sprintf("Traps in %s stayed open %s days on average%s. ",
+            if (nrow(lp) == 1) "this plot-bout" else "these plot-bouts",
+            if (identical(lo, hi)) lo else paste(lo, "to", hi),
             if (is.finite(med)) sprintf(" (the usual bout here ran %.0f)", med) else ""),
     "Catch from them does not compare with a normal bout, so their beetles and trap-nights are left out of every rate and kept in the raw totals.",
     if (length(lost)) sprintf(" In %s most trap-nights came from such traps, so %s no comparable rate.",
