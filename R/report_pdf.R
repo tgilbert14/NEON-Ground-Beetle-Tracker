@@ -413,14 +413,15 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL, si
   # The closing chart takes the room left above the footer reserve, at most
   # 2.9 in and at least 1.6 in. When a 1.6 in chart would reach the footer, it
   # moves to the top of page 3 and takes the room the effort table and the dated
-  # notes leave there (sampling_block_top_max()), at most 2.9 in and at least
-  # 1.6 in. Page 3 runs onto a fourth page only when they do not fit beside a
-  # 1.6 in chart.
+  # notes leave there (sampling_block_top_max()), from 1.6 to 2.9 in. When they
+  # do not fit beside a 1.6 in chart, the report runs onto a fourth page anyway
+  # and the chart takes its full 2.9 in.
   chart_moved <- y + 1.6 > PG$ch - footer_height()
   if (chart_moved) {
     new_page(3, label); y <- 0.5
     room <- if (is.null(tab)) PG$ch - footer_reserve() - y
             else sampling_block_top_max(tab, note_txt) - 0.18 - y
+    if (room < 1.6) room <- 2.9
   } else room <- PG$ch - footer_reserve() - y
   y <- embed_chart(chart_season(d), y, height_in = min(2.9, max(1.6, room)))
 
