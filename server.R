@@ -458,9 +458,10 @@ function(input, output, session) {
 
   output$heroStats <- renderUI({
     d <- rv$data; if (is.null(d)) return(NULL)
-    ct <- ct_rx(); if (is.null(ct)) return(NULL)
-    sp <- ct[ct$species_level %in% TRUE, , drop = FALSE]   # richness = species only
-    hn <- hill_numbers(sp$individuals)
+    # A date window can hold sampled traps and no ground beetle at all (DSNY
+    # 2013): community_table() is then NULL. The band still draws with its
+    # controls, and a line in place of the tiles says what the window holds.
+    ct <- ct_rx()
     tn <- effort_trapnights(d)
     bouts <- length(unique(paste(d$plotID, d$collectDate)))
     is_demo <- identical(attr(d, "source") %||% "neon", "demo")
@@ -479,12 +480,22 @@ function(input, output, session) {
                      class = "hero-report"),
         downloadLink("reportCsv", tagList(bs_icon("filetype-csv"), " data + codebook"),
                      class = "hero-report")),
-      div(class = "hero-stats",
-        stat(fmt_int(sum(ct$individuals)), "individuals"),
-        stat(nrow(sp), "species"),
-        stat(hn$q1, "effective species (q1)"),
-        stat(fmt_int(bouts), "trap bouts"),
-        stat(fmt_int(round(tn)), "trap-nights")))
+      if (is.null(ct)) {
+        div(class = "trend-verdict trend-info hero-empty", bs_icon("info-circle"),
+          span(class = "verdict-text", sprintf(
+            "This date window holds %s sampled trap bout%s%s and no ground beetle record.",
+            fmt_int(bouts), if (bouts == 1) "" else "s",
+            if (is.finite(tn)) sprintf(" (%s trap-nights)", fmt_int(round(tn))) else "")))
+      } else {
+        sp <- ct[ct$species_level %in% TRUE, , drop = FALSE]   # richness = species only
+        hn <- hill_numbers(sp$individuals)
+        div(class = "hero-stats",
+          stat(fmt_int(sum(ct$individuals)), "individuals"),
+          stat(nrow(sp), "species"),
+          stat(hn$q1, "effective species (q1)"),
+          stat(fmt_int(bouts), "trap bouts"),
+          stat(fmt_int(round(tn)), "trap-nights"))
+      })
   })
 
   # "Change site" (hero band) -> drop the loaded data and re-show the picker map.

@@ -277,4 +277,31 @@ assert(const_ok && literal_ok && build_ok && refill_ok && readers_ok,
              "selectizeInput() and the placeholder, server.R's refills keep it first, and every",
              "input$compareSite goes through compare_site()"))
 
+# (viii) a date window with sampled traps and no ground beetle record (DSNY
+# 2013-01-01 to 2013-12-31: 68 plot-bouts, 3,766 trap-nights, no carabid). On
+# 945de93 output$heroStats was NULL there, so the band, "change site" and the
+# report and data links were not on the page while the monthly chart said to
+# widen the window "via change site". The band draws with its controls, and one
+# line in place of the tiles says what the window holds.
+hero <- list()
+suppressWarnings(suppressMessages(shiny::testServer(server_fn, {
+  session$setInputs(stateSel = "AZ")
+  session$setInputs(site = "SRER")                  # the boot skip: no load
+  session$setInputs(stateSel = "FL")
+  session$setInputs(site = "DSNY")
+  session$setInputs(dateRange = as.Date(c("2013-01-01", "2013-12-31")))
+  session$setInputs(loadBtn = 1)
+  hero$site <<- rv$siteCode
+  hero$catch <<- sum(rv$data$record_type == "catch")
+  hero$html <<- tryCatch(paste(as.character(output$heroStats$html), collapse = ""), error = function(e) "")
+})))
+hero_has <- function(x) grepl(x, hero$html %||% "", fixed = TRUE)
+hero$controls <- all(vapply(c('id="changeSite"', 'id="reportPdf"', 'id="reportCsv"'), hero_has, logical(1)))
+hero$line <- hero_has("This date window holds 68 sampled trap bouts (3,766 trap-nights) and no ground beetle record.")
+cat(sprintf("  %-52s site %s, catch rows %s; band and controls %s, the line %s\n",
+            "(viii) DSNY 2013, a window with no beetle", hero$site %||% "NULL", hero$catch %||% "NA",
+            yn(hero$controls), yn(hero$line)))
+assert(identical(hero$site, "DSNY") && identical(hero$catch, 0L) && isTRUE(hero$controls) && isTRUE(hero$line),
+       "(viii) DSNY 2013: the band draws with change site, the PDF and the data links, and says the window holds 68 sampled trap bouts and no beetle")
+
 cat("OK: Ground Beetle boot skip and restore contracts passed.\n")
