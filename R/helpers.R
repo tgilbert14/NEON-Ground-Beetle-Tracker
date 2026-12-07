@@ -507,6 +507,16 @@ community_table <- function(d) {
   out
 }
 
+# A species' catch per 100 trap-nights as printed. NA means none of its catch
+# is in the trap-nights the rates use: at DSNY 2013-08 to 2014-12 the one
+# Stenocrepis mexicana came from a long deployment, so community_table() gives
+# it NA, as the search index does for 8 species-sites over the full record. It
+# reads "no rate"; 0 would read as a measured rate, and 0 already prints for a
+# rate under 0.005. `none` is the words for NA.
+rate_text <- function(cpn, unit = " per 100 trap-nights", none = "no rate") {
+  ifelse(is.na(cpn), none, paste0(cpn, unit))
+}
+
 # QA/QC summary for the data-quality note: how much of the catch is resolved to
 # species vs. left at genus/family. Richness uses species-level only; abundance
 # (total individuals) keeps everything actually trapped.

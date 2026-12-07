@@ -942,8 +942,8 @@ function(input, output, session) {
     cls <- if (share >= 50) "trend-flat" else "trend-up"   # one species dominating = amber, not "good"
     div(class = paste("trend-verdict", cls), bs_icon("bar-chart-line-fill"),
       span(class = "verdict-text",
-        HTML(sprintf(" <b>%d</b> carabid species identified here. Most abundant: <b><i>%s</i></b>, <b>%d%%</b> of named individuals (%s per 100 trap-nights).",
-          nrow(sp), htmltools::htmlEscape(top$scientificName), share, top$cpn)),
+        HTML(sprintf(" <b>%d</b> carabid species identified here. Most abundant: <b><i>%s</i></b>, <b>%d%%</b> of named individuals (%s).",
+          nrow(sp), htmltools::htmlEscape(top$scientificName), share, rate_text(top$cpn))),
         # When the #1 species is an introduced European carabid, a clickable marker so
         # "most abundant" isn't read as intact native fauna (the caveat is behind the dot).
         if (is_introduced(top$scientificName)) introduced_marker(top$scientificName) else NULL))
@@ -981,7 +981,9 @@ function(input, output, session) {
       clash <- short %in% short[duplicated(short)]
       ct$ylab[!clash] <- short[!clash]
     }
-    ct$lbl <- if (narrow) as.character(ct$cpn) else paste0(ct$cpn, " /100TN")
+    # A species with no rate (all its catch is left out of the rates) says so.
+    ct$lbl <- rate_text(ct$cpn, if (narrow) "" else " /100TN")
+    ct$rate_hover <- rate_text(ct$cpn, none = "no rate: its catch here is left out of every rate")
     pal <- rv$pal
     cols <- unname(pal[ct$scientificName]); cols[is.na(cols)] <- DDL$forest
     # source="commBar" + customdata=~scientificName arms a click stream the server
@@ -993,7 +995,7 @@ function(input, output, session) {
             text = ~lbl, textposition = "outside", cliponaxis = FALSE,
             hovertemplate = ~paste0("<b>", scientificName, "</b><br>",
               individuals, " individuals · ", bouts, " bouts<br>",
-              cpn, " per 100 trap-nights<br><i>click to list this species' records</i><extra></extra>")) %>%
+              rate_hover, "<br><i>click to list this species' records</i><extra></extra>")) %>%
       plotly_theme(legend = FALSE) %>%
       plotly::event_register("plotly_click") %>%
       plotly::layout(xaxis = c(list(title = "individuals", tickangle = 0),
@@ -1034,8 +1036,8 @@ function(input, output, session) {
         div(class = "meet-body",
           div(class = "meet-name", sp,
             if (is_introduced(sp)) introduced_marker(sp) else NULL),
-          div(class = "meet-stat", sprintf("%s individuals · %s per 100 trap-nights",
-              fmt_int(ct$individuals[i]), ct$cpn[i])),
+          div(class = "meet-stat", sprintf("%s individuals · %s",
+              fmt_int(ct$individuals[i]), rate_text(ct$cpn[i]))),
           local({ b <- beetle_blurb(sp); if (!is.na(b)) div(class = "meet-blurb", b) })))
     })
     div(class = "meet-grid", cards)

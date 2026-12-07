@@ -304,4 +304,35 @@ cat(sprintf("  %-52s site %s, catch rows %s; band and controls %s, the line %s\n
 assert(identical(hero$site, "DSNY") && identical(hero$catch, 0L) && isTRUE(hero$controls) && isTRUE(hero$line),
        "(viii) DSNY 2013: the band draws with change site, the PDF and the data links, and says the window holds 68 sampled trap bouts and no beetle")
 
+# (ix) a listed species with no rate (DSNY 2013-08-01 to 2014-12-31). The one
+# Stenocrepis mexicana in that window came from a plot-bout whose traps stayed
+# open 28 days (DSNY_009, 2014-08-06), so its catch and trap-nights are left
+# out of every rate and community_table() gives it NA, as the search index does
+# for 8 species-sites over the full record. Its bar printed "NA /100TN" and its
+# hover "NA per 100 trap-nights" on 945de93. They say "no rate" (rate_text() in
+# R/helpers.R); 0 would read as a measured rate.
+bar <- list()
+suppressWarnings(suppressMessages(shiny::testServer(server_fn, {
+  session$setInputs(stateSel = "AZ")
+  session$setInputs(site = "SRER")                  # the boot skip: no load
+  session$setInputs(stateSel = "FL")
+  session$setInputs(site = "DSNY")
+  session$setInputs(dateRange = as.Date(c("2013-08-01", "2014-12-31")))
+  session$setInputs(loadBtn = 1)
+  w <- tryCatch(jsonlite::fromJSON(output$commBar, simplifyVector = FALSE), error = function(e) NULL)
+  t1 <- if (is.null(w)) NULL else Filter(function(t) identical(t$type, "bar"), w$x$data)[[1]]
+  bar$names <<- unlist(t1$customdata); bar$text <<- unlist(t1$text); bar$hover <<- unlist(t1$hovertemplate)
+  bar$cards <<- tryCatch(paste(as.character(output$meetBeetles$html), collapse = ""), error = function(e) "")
+})))
+i_sm <- match("Stenocrepis mexicana", bar$names)
+bar$ok <- !is.na(i_sm) && identical(bar$text[i_sm], "no rate") &&
+  grepl("<br>no rate: its catch here is left out of every rate<br>", bar$hover[i_sm], fixed = TRUE) &&
+  !any(grepl("NA", bar$text, fixed = TRUE)) && !any(grepl("NA per", bar$hover, fixed = TRUE)) &&
+  !grepl("NA per", bar$cards, fixed = TRUE) && sum(bar$text == "no rate") == 1L
+cat(sprintf("  %-52s Stenocrepis mexicana's label %s; %d bars, %d say no rate\n",
+            "(ix) DSNY 2013-08 to 2014-12, a species with no rate",
+            if (is.na(i_sm)) "missing" else sprintf('"%s"', bar$text[i_sm]), length(bar$text), sum(bar$text == "no rate")))
+assert(isTRUE(bar$ok),
+       "(ix) DSNY 2013-08 to 2014-12: Stenocrepis mexicana's bar and hover say no rate, and no bar, hover or card prints NA")
+
 cat("OK: Ground Beetle boot skip and restore contracts passed.\n")

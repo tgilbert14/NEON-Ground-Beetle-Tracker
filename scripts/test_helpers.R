@@ -764,6 +764,18 @@ assert(all(beetle_plot_bouts(dsny_13)$no_record) && is.na(rate_trapnights(dsny_1
          sum(beetle_plot_bouts(dsny_1314)$no_record) == 39L && rate_trapnights(dsny_1314) == 4901,
        "DSNY: a 2013 window has no rate; 2013-08-01 to 2014-12-31 rates 2014's 4,901 trap-nights")
 
+# A listed species with no rate: at DSNY 2013-08 to 2014-12 the one Stenocrepis
+# mexicana came from a long deployment, so its rate is NA (no catch in the rated
+# trap-nights), not 0. rate_text() prints it as "no rate" on the community bars
+# at both widths, and leaves every other rate as it printed before.
+ct_1314 <- community_table(dsny_1314)
+sm <- ct_1314[ct_1314$scientificName == "Stenocrepis mexicana", ]
+assert(nrow(sm) == 1L && sm$individuals == 1 && is.na(sm$cpn) && sum(is.na(ct_1314$cpn)) == 1L &&
+         identical(rate_text(c(1.51, NA, 0), ""), c("1.51", "no rate", "0")) &&
+         identical(rate_text(c(1.51, NA), " /100TN"), c("1.51 /100TN", "no rate")) &&
+         identical(rate_text(0.03), "0.03 per 100 trap-nights"),
+       "DSNY 2013-08 to 2014-12: Stenocrepis mexicana (1 individual, long deployment) has no rate and prints \"no rate\"")
+
 # ---- the long-deployment flag's days (beetle_qc()) ---------------------------
 # The flag printed "stayed open 28 to 28 days on average" when its plot-bouts
 # all ran the same length (GUAN's 10 long plot-bouts; DSNY 2013's one). One
