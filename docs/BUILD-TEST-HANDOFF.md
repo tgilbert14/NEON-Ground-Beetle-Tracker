@@ -59,6 +59,10 @@ below is retained as historical starting evidence, not current release state.
 
 ## 2026-12-06 17:50 MST - the no-record rule reads the whole record through a date window; the PDF chart clears the footer, PR #43 / [Claude]
 
+Amended 2026-12-06 18:15 MST after the lead's second review (the window fix accepted; the
+PDF left one dated note alone on a fourth page and grew eight reports): the **PDF footer**
+bullet below is rewritten for commit `733d26a`, and **Open for the lead** is new.
+
 - **Scope:** the lead's review of PR #43, which is not merged: the no-record rule moved with
   the date window. Same worktree and branch (`_b1206/gb-pooled2`, `fix/no-record-pooled-rule`,
   on top of `802f262`), same rules file. The lead's answers: DSNY's partial-season line stays
@@ -68,7 +72,8 @@ below is retained as historical starting evidence, not current release state.
   `manifest.json`); the PDF footer (`R/report_pdf.R`, `manifest.json`); the README climate
   cell and the 2023 sentence the copy scan flagged (`README.md`); the no-record listing line
   (`scripts/verify_bundle.R`); then this entry with a `docs/DRIVER-KNOWLEDGE-PACKAGE.md`
-  addendum, decision NONE. Data files, workflows, the release (RELEASE-2026,
+  addendum, decision NONE (`ec9c23b`). Second review: `733d26a` (`R/report_pdf.R`,
+  `manifest.json`) and this amendment. Data files, workflows, the release (RELEASE-2026,
   <https://doi.org/10.48443/q9ne-6b77>) and the Driver artifacts are unchanged. No NEON
   request, no token. R 4.5.2 on this Mac.
 - **The defect, reproduced:** `load_site()` (`server.R`) cuts the rows to the window before
@@ -139,17 +144,38 @@ below is retained as historical starting evidence, not current release state.
   to Aug 0.089, Sep 0.045. SRER: 12 bars at 390 px and 25 at 1440, 6 cards and 8 months
   match on both commits; no SRER year has a zero-catch bout before its first record or
   after its last, and the two rules agree there.
-- **PDF footer:** `season_h` had a 1.6 in floor, so a full page 2 pushed the closing chart
-  over the footer. The chart now keeps `footer_reserve()` clear (0.35 in for the 2-line
-  footer) and moves to the top of page 3 at 2.9 in when less than 1.6 in is left; the
-  effort table follows it. Counted from the layout over all 47 sites at full coverage
-  (`render_beetle_report()` with `new_page()` and `embed_chart()` wrapped to log each
-  chart's bottom against the footer's first line): `dbd07ce` 4 overlaps (CLBJ, DSNY, OAES,
-  OSBS), `802f262` 18 (its method paragraph gained a line and pushed 14 more charts down),
-  this branch 0 (lowest chart bottom 9.15 in against a footer top of 9.24 in). 42 charts
-  move to page 3; 8 reports grow from 3 to 4 pages (DELA, DSNY, JERC, LENO, MOAB, ORNL,
-  OSBS, TALL), the dated notes running onto page 4. Looked at with `pdftoppm`: DSNY, OSBS
-  and SRER, footers clear on every page.
+- **PDF footer** (`733d26a`, replacing `f2cb1ff`'s rule): `dbd07ce` held the closing chart
+  at a 1.6 in floor, so a full page 2 pushed it over the footer at CLBJ, DSNY, OAES and
+  OSBS. `f2cb1ff` moved every chart with less than 1.6 in of room, and with the method
+  line printed at every site that was 42 charts and 8 reports grown to 4 pages (DELA's page
+  4 held one dated note). Now: (1) the no-record clause prints only when the report's own
+  rows hold a no-record plot-bout (`beetle_plot_bouts(d)$no_record`); every other report
+  prints `dbd07ce`'s sentence. Full coverage: DSNY, OSBS and YELL print it. Windows (the
+  app's path, `filter_window()` on the whole record): DSNY 2013-08-01 to 2014-12-31 and
+  OSBS 2013 to 2014 print it; SRER 2017-06-01 to 2019-06-30, DSNY 2015 to 2019, YELL 2014
+  to 2021, GUAN and CLBJ windows do not. (2) The chart stays on page 2 at `dbd07ce`'s height
+  unless a 1.6 in chart would reach the footer's first line (`footer_height()`); then it
+  moves to the top of page 3 and takes the room the effort table and dated notes leave
+  there (`sampling_block_top_max()`, the composer's own break rules), from 1.6 to 2.9 in.
+  Counted over all 47 sites at full coverage against `dbd07ce` (layout log, then
+  `pdftotext` and `pdftoppm` page by page, `cmp`): 0 charts over the footer; 42 reports
+  identical to `dbd07ce` on every page in text and pixels; 4 charts on page 3 (CLBJ and
+  OAES at 2.9 in, DSNY and OSBS at 1.6 in); YELL keeps its chart on page 2, at 1.6 in
+  because of its clause line, and its pages 1 and 3 are identical; page counts equal
+  `dbd07ce`'s except DSNY and OSBS, 4 pages, because page 3 next to a 1.6 in chart is short
+  of room for their 11-row tables and 10 and 9 dated notes by 1.04 and 0.65 in. Pages whose
+  content is under 1 in tall (`pdftotext -bbox`): one, OSBS page 4 (two 2023 notes, 0.68
+  in). Looked at with
+  `pdftoppm`: DSNY, OSBS, YELL, DELA and SRER, footers clear on every page. The demo bundle
+  and an empty window (DSNY 2013) render without error.
+- **Open for the lead:** (a) 4 charts on page 3, not 5. YELL with its clause line has 1.570
+  in of room, where 14 sites (ABBY, DELA, HARV, JERC, JORN, LAJA, MOAB, NOGP, ORNL, SJER,
+  STEI, TALL, UKFS, UNDE) already sat on `dbd07ce`, their 1.6 in charts 0.06 in clear of
+  the footer. Moving every chart with under 1.6 in of room (the rule in `f2cb1ff`) moves
+  those 15 too: 19 charts on page 3, 28 reports drawn as on `dbd07ce`, DSNY and OSBS still
+  4 pages (measured). (b) OSBS page 4 is 0.68 in. Giving a moved chart its full 2.9 in when
+  the report grows a page anyway leaves DSNY page 4 at 2.41 in and OSBS at 2.02 in
+  (measured); a one-line change, not made, as the brief gives 1.6 in there.
 - **README:** the climate row's "How it is computed" cell names growing-season rain (Apr to
   Sep) at the sites that state no driver for ground beetles, and monsoon rain only at the
   monsoon-desert sites, JORN and SRER, where it is the stated driver (checked against
@@ -160,10 +186,13 @@ below is retained as historical starting evidence, not current release state.
   failure".
 - **Commands:** `Rscript --vanilla scripts/test_helpers.R`, `scripts/verify_bundle.R`,
   the scratch window property check, the overlap count on three trees, `node ci/manifest.mjs
-  fix`, `BOOT_PORT=7791 bash ci/local.sh`.
+  fix`, `BOOT_PORT=7791 bash ci/local.sh`. Second review: a scratch layout log over all 47
+  sites on `dbd07ce`, this branch and the `f2cb1ff` rule; `pdftotext`, `pdftotext -bbox` and
+  `pdftoppm -r 50` page by page with `cmp`; windowed reports through `filter_window()`.
 - **Local:** `NODE_PATH="$(npm root -g)" BOOT_PORT=7791 bash ci/local.sh` passed on the four
   commits (2 min 52 s): boot ok, phone ok (SRER, then HARV through the picker at 390 px, the
-  band named HARV 2,373 ms after Explore), manifest 118 files match.
+  band named HARV 2,373 ms after Explore), manifest 118 files match. Again on `733d26a`
+  (48 s): boot ok, phone ok (HARV 623 ms), manifest 118 files match.
 - **Seen, not changed:** in a window with no species-level catch (DSNY 2013) the PDF's
   diversity line ends "q0 = - species ... - a single-species catch" (`R/report_pdf.R`, the
   `even_word` line), on `802f262` and here alike. A fix: say "no species-level catch" when
@@ -180,8 +209,11 @@ below is retained as historical starting evidence, not current release state.
   record there is in a long deployment, reads "NA /100TN" (`server.R`, `commBar` label);
   a fix: print "no rate" when the rate is missing.
 - **Not verified:** the deployed app, WebKit and Firefox, a real phone, the live-fetch path.
-- **Next action:** the lead reviews this round's five commits and merges PR #43, or asks
-  for a change. The three seen-not-changed items wait for their own change.
+- **Next action:** the lead decides (a) and (b) under Open for the lead, then merges PR #43
+  or asks for a change. The four seen-not-changed items go to the next pull request in this
+  repo (the lead's call), with one more seen in the second review: at 1.6 in the closing
+  chart's y-axis title runs into its subtitle (DELA page 2, the same on `dbd07ce`; YELL page
+  2; DSNY and OSBS page 3).
 
 ## 2026-12-06 16:50 MST - pooled numbers leave out a year with no beetle record (DSNY and OSBS 2013), draft PR / [Claude]
 

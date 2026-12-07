@@ -380,5 +380,9 @@ What changed for Driver use:
   trap-nights, not 14,000. Engineering learning for the suite: a rule that judges a group
   of rows (a site-year) has to be decided before any row subset and carried on the rows,
   or a subset changes the answer.
+- **The PDF report's layout (`733d26a`, 2026-12-06 18:15 MST) is app-only.** The
+  no-record clause in the method paragraph prints only where a report's rows hold such a
+  plot-bout, and the closing chart moves to page 3 only when it would reach the footer.
+  No number, feed column or bundle changes.
 
 Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.
