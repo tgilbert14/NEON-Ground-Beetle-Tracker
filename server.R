@@ -103,16 +103,22 @@ function(input, output, session) {
   }, ignoreNULL = TRUE)
 
   # ---- compare-site picker (optional second site to contrast) -------------
+  # "(no comparison)" is COMPARE_NONE (global.R): first in every refill and the
+  # value to fall back on. Every read of input$compareSite goes through
+  # compare_site() (global.R), which reads that value, "" (Backspace) and
+  # anything that is not a bundled site as no comparison.
   .siteChoices <- function(exclude = NULL) {
     sc <- available_sites(); sc <- sc[sc != (exclude %||% "")]
     labs <- vapply(sc, function(s) { m <- neon_sites[neon_sites$site == s, ]
       if (nrow(m)) sprintf("%s · %s", s, m$name) else s }, character(1))
-    c("(no comparison)" = "", stats::setNames(sc, labs))
+    c(COMPARE_NONE, stats::setNames(sc, labs))
   }
-  updateSelectInput(session, "compareSite", choices = .siteChoices(.firstSite), selected = "")
+  updateSelectInput(session, "compareSite", choices = .siteChoices(.firstSite),
+                    selected = unname(COMPARE_NONE))
+  # A site switch keeps the comparison unless it names the new site itself.
   observeEvent(input$site, {
-    keep <- if (!is.null(input$compareSite) && nzchar(input$compareSite) &&
-                !identical(input$compareSite, input$site)) input$compareSite else ""
+    keep <- compare_site(input$compareSite, setdiff(available_sites(), input$site)) %||%
+      unname(COMPARE_NONE)
     updateSelectInput(session, "compareSite", choices = .siteChoices(input$site), selected = keep)
   }, ignoreInit = TRUE)
 
@@ -376,22 +382,22 @@ function(input, output, session) {
 
   # Optional comparison site, loaded over its full coverage. Effort-normalised
   # metrics (catch per 100 trap-nights) keep the contrast fair across year spans.
+  # compareSel() is the compared site's code, or NULL for no comparison
+  # (compare_site() in global.R); the charts' series names read it too.
+  compareSel <- reactive(compare_site(input$compareSite))
   compareData <- reactive({
-    s <- input$compareSite
-    if (is.null(s) || !nzchar(s)) return(NULL)
+    s <- compareSel(); if (is.null(s)) return(NULL)
     d <- load_site_bundle(s)
     if (is.null(d) || !nrow(d)) return(NULL)
     d
   })
 
-  # Picking a comparison only changes the Diversity & Seasonality charts, so give
-  # immediate feedback: hop to a compare-enabled tab (if not already on one) and
-  # announce what's being compared — no submit button needed, it's live.
-  observeEvent(input$compareSite, {
-    s <- input$compareSite
-    if (is.null(s) || !nzchar(s)) return()
+  # Picking a comparison only changes the Diversity & Seasonality charts, so say
+  # at once what is being compared; there is no submit button. Picking "(no
+  # comparison)" or clearing the field (compareSel() is NULL) says nothing.
+  observeEvent(compareSel(), {
     showNotification(sprintf("Comparing %s vs %s, shown on the Diversity & Seasonality tabs.",
-      input$site, s), type = "message", duration = 5)
+      input$site, compareSel()), type = "message", duration = 5)
   }, ignoreInit = TRUE)
 
   # ---- Surprise me: hop to a random site (fun, low-friction exploration) ---
@@ -452,9 +458,10 @@ function(input, output, session) {
 
   output$heroStats <- renderUI({
     d <- rv$data; if (is.null(d)) return(NULL)
-    ct <- ct_rx(); if (is.null(ct)) return(NULL)
-    sp <- ct[ct$species_level %in% TRUE, , drop = FALSE]   # richness = species only
-    hn <- hill_numbers(sp$individuals)
+    # A date window can hold sampled traps and no ground beetle at all (DSNY
+    # 2013): community_table() is then NULL. The band still draws with its
+    # controls, and a line in place of the tiles says what the window holds.
+    ct <- ct_rx()
     tn <- effort_trapnights(d)
     bouts <- length(unique(paste(d$plotID, d$collectDate)))
     is_demo <- identical(attr(d, "source") %||% "neon", "demo")
@@ -473,12 +480,22 @@ function(input, output, session) {
                      class = "hero-report"),
         downloadLink("reportCsv", tagList(bs_icon("filetype-csv"), " data + codebook"),
                      class = "hero-report")),
-      div(class = "hero-stats",
-        stat(fmt_int(sum(ct$individuals)), "individuals"),
-        stat(nrow(sp), "species"),
-        stat(hn$q1, "effective species (q1)"),
-        stat(fmt_int(bouts), "trap bouts"),
-        stat(fmt_int(round(tn)), "trap-nights")))
+      if (is.null(ct)) {
+        div(class = "trend-verdict trend-info hero-empty", bs_icon("info-circle"),
+          span(class = "verdict-text", sprintf(
+            "This date window holds %s sampled trap bout%s%s and no ground beetle record.",
+            fmt_int(bouts), if (bouts == 1) "" else "s",
+            if (is.finite(tn)) sprintf(" (%s trap-nights)", fmt_int(round(tn))) else "")))
+      } else {
+        sp <- ct[ct$species_level %in% TRUE, , drop = FALSE]   # richness = species only
+        hn <- hill_numbers(sp$individuals)
+        div(class = "hero-stats",
+          stat(fmt_int(sum(ct$individuals)), "individuals"),
+          stat(nrow(sp), "species"),
+          stat(hn$q1, "effective species (q1)"),
+          stat(fmt_int(bouts), "trap bouts"),
+          stat(fmt_int(round(tn)), "trap-nights"))
+      })
   })
 
   # "Change site" (hero band) -> drop the loaded data and re-show the picker map.
@@ -925,8 +942,8 @@ function(input, output, session) {
     cls <- if (share >= 50) "trend-flat" else "trend-up"   # one species dominating = amber, not "good"
     div(class = paste("trend-verdict", cls), bs_icon("bar-chart-line-fill"),
       span(class = "verdict-text",
-        HTML(sprintf(" <b>%d</b> carabid species identified here. Most abundant: <b><i>%s</i></b>, <b>%d%%</b> of named individuals (%s per 100 trap-nights).",
-          nrow(sp), htmltools::htmlEscape(top$scientificName), share, top$cpn)),
+        HTML(sprintf(" <b>%d</b> carabid species identified here. Most abundant: <b><i>%s</i></b>, <b>%d%%</b> of named individuals (%s).",
+          nrow(sp), htmltools::htmlEscape(top$scientificName), share, rate_text(top$cpn))),
         # When the #1 species is an introduced European carabid, a clickable marker so
         # "most abundant" isn't read as intact native fauna (the caveat is behind the dot).
         if (is_introduced(top$scientificName)) introduced_marker(top$scientificName) else NULL))
@@ -964,7 +981,9 @@ function(input, output, session) {
       clash <- short %in% short[duplicated(short)]
       ct$ylab[!clash] <- short[!clash]
     }
-    ct$lbl <- if (narrow) as.character(ct$cpn) else paste0(ct$cpn, " /100TN")
+    # A species with no rate (all its catch is left out of the rates) says so.
+    ct$lbl <- rate_text(ct$cpn, if (narrow) "" else " /100TN")
+    ct$rate_hover <- rate_text(ct$cpn, none = "no rate: its catch here is left out of every rate")
     pal <- rv$pal
     cols <- unname(pal[ct$scientificName]); cols[is.na(cols)] <- DDL$forest
     # source="commBar" + customdata=~scientificName arms a click stream the server
@@ -976,7 +995,7 @@ function(input, output, session) {
             text = ~lbl, textposition = "outside", cliponaxis = FALSE,
             hovertemplate = ~paste0("<b>", scientificName, "</b><br>",
               individuals, " individuals · ", bouts, " bouts<br>",
-              cpn, " per 100 trap-nights<br><i>click to list this species' records</i><extra></extra>")) %>%
+              rate_hover, "<br><i>click to list this species' records</i><extra></extra>")) %>%
       plotly_theme(legend = FALSE) %>%
       plotly::event_register("plotly_click") %>%
       plotly::layout(xaxis = c(list(title = "individuals", tickangle = 0),
@@ -1017,8 +1036,8 @@ function(input, output, session) {
         div(class = "meet-body",
           div(class = "meet-name", sp,
             if (is_introduced(sp)) introduced_marker(sp) else NULL),
-          div(class = "meet-stat", sprintf("%s individuals · %s per 100 trap-nights",
-              fmt_int(ct$individuals[i]), ct$cpn[i])),
+          div(class = "meet-stat", sprintf("%s individuals · %s",
+              fmt_int(ct$individuals[i]), rate_text(ct$cpn[i]))),
           local({ b <- beetle_blurb(sp); if (!is.na(b)) div(class = "meet-blurb", b) })))
     })
     div(class = "meet-grid", cards)
@@ -1131,6 +1150,7 @@ function(input, output, session) {
     qlab <- c("q0\nrichness", "q1\ncommon", "q2\ndominant")
     cmp <- compareData()
     if (!is.null(cmp)) {                       # two-site grouped comparison
+      cs <- compareSel()                       # the compared site's code
       hb <- hill_numbers(sp_counts(cmp))
       # Hill q0/q1/q2 scale with sample size and are NOT rarefied here, and the
       # compare site loads over its FULL coverage while the main site honours the
@@ -1140,16 +1160,16 @@ function(input, output, session) {
       span <- function(x) { yr <- suppressWarnings(range(x$year, na.rm = TRUE))
         if (!all(is.finite(yr))) "" else if (yr[1] == yr[2]) as.character(yr[1]) else paste0(yr[1], "\U2013", yr[2]) }
       cap <- sprintf("%s: %s ind \U00B7 %s     %s: %s ind \U00B7 %s.   Richness (q0) rises with sample size; sites are not rarefied to equal n",
-        input$site, fmt_int(nA), span(d), input$compareSite, fmt_int(nB), span(cmp))
+        input$site, fmt_int(nA), span(d), cs, fmt_int(nB), span(cmp))
       return(plot_ly() %>%
         add_trace(x = qlab, y = c(hn$q0, hn$q1, hn$q2), type = "bar", name = input$site,
                   marker = list(color = "#36d98a"), text = round(c(hn$q0, hn$q1, hn$q2), 1),
                   textposition = "outside", cliponaxis = FALSE,
                   hovertemplate = paste0("<b>", input$site, "</b><br>%{x}: %{y:.2f}<extra></extra>")) %>%
-        add_trace(x = qlab, y = c(hb$q0, hb$q1, hb$q2), type = "bar", name = input$compareSite,
+        add_trace(x = qlab, y = c(hb$q0, hb$q1, hb$q2), type = "bar", name = cs,
                   marker = list(color = "#d98a3c"), text = round(c(hb$q0, hb$q1, hb$q2), 1),
                   textposition = "outside", cliponaxis = FALSE,
-                  hovertemplate = paste0("<b>", input$compareSite, "</b><br>%{x}: %{y:.2f}<extra></extra>")) %>%
+                  hovertemplate = paste0("<b>", cs, "</b><br>%{x}: %{y:.2f}<extra></extra>")) %>%
         plotly_theme() %>%
         plotly::layout(barmode = "group", xaxis = list(title = ""),
                        yaxis = list(title = "effective species"), margin = list(t = 56),
@@ -1792,6 +1812,7 @@ function(input, output, session) {
     d <- rv$data; req(d)
     cmp <- compareData()
     if (!is.null(cmp)) {                       # contrast two sites' activity curves
+      cs <- compareSel()                       # the compared site's code
       sA <- seasonality(d, by_species = FALSE)
       sB <- seasonality(cmp, by_species = FALSE)
       if ((is.null(sA) || !nrow(sA)) && (is.null(sB) || !nrow(sB)))
@@ -1806,12 +1827,12 @@ function(input, output, session) {
           hovertemplate = paste0("<b>", input$site, "</b><br>%{x}: %{y:.1f} /100TN<extra></extra>"))
       }
       if (!is.null(sB) && nrow(sB)) {
-        tipB <- pin_card_html(title = paste0(input$compareSite, " \U00B7 ", month.name[sB$mon]),
+        tipB <- pin_card_html(title = paste0(cs, " \U00B7 ", month.name[sB$mon]),
           lines = sprintf("%.1f per 100 trap-nights", sB$cpn), tag = paste0("B-", sB$mon))
         p <- p %>% add_trace(x = month.abb[sB$mon], y = sB$cpn, type = "scatter",
-          mode = "lines+markers", name = input$compareSite, customdata = tipB,
+          mode = "lines+markers", name = cs, customdata = tipB,
           line = list(color = "#d98a3c", width = 3, dash = "dot"), marker = list(size = 7, color = "#d98a3c"),
-          hovertemplate = paste0("<b>", input$compareSite, "</b><br>%{x}: %{y:.1f} /100TN<extra></extra>"))
+          hovertemplate = paste0("<b>", cs, "</b><br>%{x}: %{y:.1f} /100TN<extra></extra>"))
       }
       return(plotly_theme(p) %>% plotly::layout(
         xaxis = list(title = "", categoryorder = "array", categoryarray = month.abb),

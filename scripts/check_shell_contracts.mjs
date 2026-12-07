@@ -91,9 +91,11 @@ if (/fillable\s*=/.test(pageArgs.replace("bslib::page_fillable(", ""))) {
   fail("ui.R page_fillable() must not pass fillable = (it is not an argument and lands on <body>)");
 }
 
-// Item 17: banner text wraps as one prose child beside the icon.
+// Item 17: banner text wraps as one prose child beside the icon. Ten banners
+// since 2026-12-06: the site band's line for a date window with no ground
+// beetle record (heroStats) is the tenth.
 const verdictCount = count(/class\s*=\s*"verdict-text"/g, server);
-if (verdictCount !== 9) fail(`server.R must have 9 class = "verdict-text" banner spans; found ${verdictCount}`);
+if (verdictCount !== 10) fail(`server.R must have 10 class = "verdict-text" banner spans; found ${verdictCount}`);
 if (!/\.verdict-text\s*\{[^}]*min-width:\s*0/.test(css)) fail("www/styles.css must define a .verdict-text rule with min-width: 0");
 
 // Item 23: Space on a role=button QC flag must not scroll the page. One delegated

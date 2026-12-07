@@ -86,47 +86,253 @@ r5 <- run_case("(v) boot cascade, then Explore SRER", function(session) {
 assert(identical(r5$site, "SRER") && identical(r5$loads, "SRER"),
        "(v) Explore on the already-selected site must load it exactly once")
 
-# (vi) a comparison turns off: an empty compareSite leaves no compare data, so
-# the Diversity and Seasonality charts draw the loaded site alone.
+# (vi) a comparison turns off (2026-12-06). "(no comparison)" has a value of its
+# own, COMPARE_NONE (global.R), and compare_site() reads it, "" (Backspace) and
+# anything that is not a bundled site as no comparison. Each leaves no compare
+# data, so the Diversity and Seasonality charts draw the loaded site alone, and
+# none of them is announced as a comparison. The compare picker's refills
+# (MockShinySession does not apply them, so they are recorded here) keep
+# "(no comparison)" first, start on it, keep a compared site across a site
+# switch and drop it when the switch goes to that site. "../precomputed" names
+# an .rds outside data/sites/ that load_site_bundle() would read.
+none_value <- unname(COMPARE_NONE)
+refills <- list(); toasts <- character(0)
+assign("updateSelectInput", function(session, inputId, ...) {
+  if (identical(inputId, "compareSite")) refills[[length(refills) + 1L]] <<- list(...)
+  shiny::updateSelectInput(session, inputId, ...)
+}, envir = globalenv())
+assign("showNotification", function(ui, ...) {
+  toasts <<- c(toasts, paste(as.character(ui), collapse = ""))
+  invisible()
+}, envir = globalenv())
+toasts_now <- function() length(toasts)
 cmp <- list()
 suppressWarnings(suppressMessages(shiny::testServer(server_fn, {
+  cmp$start <<- refills[[length(refills)]]
   session$setInputs(stateSel = "AZ")
   session$setInputs(site = "SRER")
   session$setInputs(siteExplore = "SRER")
+  t0 <- toasts_now()
   session$setInputs(compareSite = "HARV")
-  cmp$on <<- !is.null(compareData())
-  session$setInputs(compareSite = "")
-  cmp$off <<- is.null(compareData())
-})))
-cat(sprintf("  %-52s on=%s off=%s\n", "(vi) compare HARV, then (no comparison)", cmp$on, cmp$off))
-assert(isTRUE(cmp$on) && isTRUE(cmp$off),
-       "(vi) compare on HARV loads its data, and an empty compareSite clears it")
-
-# (vii) the browser can send that empty value (2026-12-06). Built by
-# selectInput() with choices = NULL, the select was marked nonempty: Shiny never
-# sent "" and put the old site back when the list closed, and selectize did not
-# list "(no comparison)", so on main 0b3f55c a comparison stayed on by pointer,
-# arrow keys and Backspace alike, at 1440 and 390 px. With allowEmptyOption the
-# list holds "(no comparison)" and picking it sends "". This renders the control
-# as ui.R builds it and reads its selectize settings.
-find_compare <- function(e) {
-  if (!is.call(e)) return(NULL)
-  if (length(e) >= 2L && is.name(e[[1]]) && identical(e[[2]], "compareSite")) return(e)
-  for (i in seq_along(e)[-1L]) {
-    if (!identical(e[[i]], quote(expr = ))) { hit <- find_compare(e[[i]]); if (!is.null(hit)) return(hit) }
+  cmp$on <<- identical(compareSel(), "HARV") && !is.null(compareData()) &&
+    toasts_now() == t0 + 1L && grepl("Comparing SRER vs HARV", toasts[length(toasts)], fixed = TRUE)
+  off <- function(v) {
+    session$setInputs(compareSite = "HARV"); t1 <- toasts_now()
+    session$setInputs(compareSite = v)
+    is.null(compareSel()) && is.null(tryCatch(compareData(), error = function(e) "error")) &&
+      toasts_now() == t1
   }
-  NULL
+  cmp$none <<- off(none_value)
+  cmp$empty <<- off("")
+  cmp$unknown <<- off("ZZZZ")
+  cmp$outside <<- off("../precomputed")
+  session$setInputs(compareSite = "HARV")
+  session$setInputs(stateSel = "NM")
+  session$setInputs(site = "JORN")
+  cmp$keep <<- refills[[length(refills)]]
+  session$setInputs(stateSel = "MA")
+  session$setInputs(site = "HARV")
+  cmp$drop <<- refills[[length(refills)]]
+})))
+rm("updateSelectInput", "showNotification", envir = globalenv())
+first_is_none <- function(r) {
+  ch <- r$choices
+  length(ch) > 1L && identical(unname(ch[1]), none_value) && identical(names(ch)[1], names(COMPARE_NONE))
 }
-compare_call <- NULL
-for (ex in parse("ui.R", keep.source = FALSE)) { compare_call <- find_compare(ex); if (!is.null(compare_call)) break }
-compare_html <- if (is.null(compare_call)) "" else as.character(eval(compare_call, globalenv()))
+cmp$refill <- first_is_none(cmp$start) && identical(cmp$start$selected, none_value) &&
+  first_is_none(cmp$keep) && identical(cmp$keep$selected, "HARV") && !("JORN" %in% cmp$keep$choices) &&
+  first_is_none(cmp$drop) && identical(cmp$drop$selected, none_value) && !("HARV" %in% cmp$drop$choices)
+yn <- function(x) if (isTRUE(x)) "yes" else "no"
+cat(sprintf("  %-52s %s\n", "(vi) compare HARV, then turn it off",
+            sprintf("on %s; off by \"%s\" %s, by \"\" %s, unknown %s, outside %s; refills %s",
+                    yn(cmp$on), none_value, yn(cmp$none), yn(cmp$empty), yn(cmp$unknown),
+                    yn(cmp$outside), yn(cmp$refill))))
+assert(isTRUE(cmp$on) && isTRUE(cmp$none) && isTRUE(cmp$empty) && isTRUE(cmp$unknown) &&
+         isTRUE(cmp$outside) && isTRUE(cmp$refill),
+       paste("(vi) compare on HARV loads its data and says so; \"(no comparison)\", \"\", an unknown site",
+             "and a path outside data/sites/ each leave no compare data and no toast; the refills keep",
+             "\"(no comparison)\" first, start on it, keep HARV across a switch to JORN and drop it on a switch to HARV"))
+
+# (vii) the "(no comparison)" entry (2026-12-06). On main 0b3f55c the select was
+# built by selectInput() with choices = NULL, marked nonempty, and selectize did
+# not list the entry; PR #40 listed it with allowEmptyOption and the value "".
+# Measured on 945de93 at 1440 and 390 px, Shiny's selectize-plugin-a11y.js gave
+# that entry no role or id when the list opened from an unfocused field (0 of 6)
+# and never pointed aria-activedescendant or its live region at it (0 of 18),
+# because it skips an option whose data-value is "". So the entry has a value of
+# its own. This takes COMPARE_NONE and compare_site() from global.R, renders the
+# control from ui.R's own call, and reads server.R's refills and every read of
+# input$compareSite:
+#   constant    one definition of each, one non-empty value labelled "(no comparison)"
+#   no literal  neither the value nor the label is written again in ui.R or server.R
+#   build       selectizeInput(), not marked nonempty, no allowEmptyOption, the
+#               placeholder is the label, the entry is the first option, selected
+#   refill      .siteChoices() puts COMPARE_NONE first; every refill uses it and
+#               selects COMPARE_NONE or a value compare_site() checked
+#   readers     every input$compareSite in server.R is inside compare_site(), and
+#               compare_site() returns NULL for the value, "", NULL, NA, two
+#               values, an unknown site and the excluded site
+# The browser measurement is in docs/BUILD-TEST-HANDOFF.md (2026-12-06).
+str_lits <- function(e) {
+  if (is.character(e)) return(e)
+  if (!is.call(e)) return(character(0))
+  out <- if (!is.null(names(e))) names(e)[nzchar(names(e))] else character(0)
+  for (i in seq_along(e)) if (!identical(e[[i]], quote(expr = ))) out <- c(out, str_lits(e[[i]]))
+  out
+}
+calls_where <- function(e, pred) {
+  if (!is.call(e)) return(list())
+  out <- if (isTRUE(tryCatch(pred(e), error = function(err) FALSE))) list(e) else list()
+  for (i in seq_along(e)) if (!identical(e[[i]], quote(expr = ))) out <- c(out, calls_where(e[[i]], pred))
+  out
+}
+fn_of <- function(e) if (is.call(e) && is.name(e[[1]])) as.character(e[[1]]) else ""
+attempt <- function(expr) tryCatch(isTRUE(expr), error = function(e) FALSE)
+global_exprs <- as.list(parse("global.R", keep.source = FALSE))
+ui_exprs <- as.list(parse("ui.R", keep.source = FALSE))
+server_exprs <- as.list(parse("server.R", keep.source = FALSE))
+cmp_defs <- Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-")) && is.name(e[[2]]) &&
+                     as.character(e[[2]]) %in% c("COMPARE_NONE", "compare_site"), global_exprs)
+cmp_env <- new.env(parent = globalenv())
+for (e in cmp_defs) try(eval(e, cmp_env), silent = TRUE)
+none <- cmp_env$COMPARE_NONE
+const_ok <- length(cmp_defs) == 2L &&
+  setequal(vapply(cmp_defs, function(e) as.character(e[[2]]), ""), c("COMPARE_NONE", "compare_site")) &&
+  is.character(none) && length(none) == 1L && identical(names(none), "(no comparison)") &&
+  !is.na(none) && nzchar(none) && !(unname(none) %in% available_sites())
+literal_ok <- const_ok &&
+  all(vapply(list(ui_exprs, server_exprs), function(x) {
+    "COMPARE_NONE" %in% unlist(lapply(x, all.names)) &&
+      !any(c(unname(none), names(none)) %in% unlist(lapply(x, str_lits)))
+  }, logical(1)))
+compare_ui <- unlist(lapply(ui_exprs, calls_where, function(e) {
+  length(e) >= 2L && identical(e[[2]], "compareSite")
+}), recursive = FALSE)
+compare_html <- if (const_ok && length(compare_ui) == 1L)
+  tryCatch(paste(as.character(eval(compare_ui[[1]], cmp_env)), collapse = ""), error = function(e) "") else ""
 compare_cfg <- regmatches(compare_html, regexpr('<script type="application/json" data-for="compareSite"[^>]*>[^<]*</script>',
                                                 compare_html))
 compare_opts <- if (length(compare_cfg) == 1L)
   jsonlite::fromJSON(sub("^<script[^>]*>(.*)</script>$", "\\1", compare_cfg)) else list()
-cat(sprintf("  %-52s %s\n", "(vii) compare picker settings", if (length(compare_cfg)) compare_cfg else "(none)"))
-assert(length(compare_cfg) == 1L && !grepl("data-nonempty", compare_cfg, fixed = TRUE) &&
-         isTRUE(compare_opts$allowEmptyOption) && identical(compare_opts$placeholder, "(no comparison)"),
-       "(vii) ui.R: the compare picker is not marked nonempty, lists (no comparison) (allowEmptyOption) and says so when empty")
+compare_first <- regmatches(compare_html, regexpr("<option[^>]*>[^<]*</option>", compare_html))
+build_ok <- const_ok && length(compare_ui) == 1L && identical(fn_of(compare_ui[[1]]), "selectizeInput") &&
+  length(compare_cfg) == 1L && !grepl("data-nonempty", compare_html, fixed = TRUE) &&
+  is.null(compare_opts$allowEmptyOption) && identical(compare_opts$placeholder, names(none)) &&
+  identical(compare_first, sprintf('<option value="%s" selected>%s</option>',
+                                   htmltools::htmlEscape(unname(none), attribute = TRUE),
+                                   htmltools::htmlEscape(names(none))))
+choices_def <- unlist(lapply(server_exprs, calls_where, function(e) {
+  identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name(".siteChoices"))
+}), recursive = FALSE)
+refills_src <- unlist(lapply(server_exprs, calls_where, function(e) {
+  fn_of(e) %in% c("updateSelectInput", "updateSelectizeInput") &&
+    (identical(e$inputId, "compareSite") || (length(e) >= 3L && identical(e[[3]], "compareSite")))
+}), recursive = FALSE)
+keep_def <- unlist(lapply(server_exprs, calls_where, function(e) {
+  identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("keep"))
+}), recursive = FALSE)
+selected_ok <- function(sel) {
+  if (is.null(sel)) return(FALSE)
+  if (identical(sel, as.name("keep")))
+    return(length(keep_def) == 1L && all(c("compare_site", "COMPARE_NONE") %in% all.names(keep_def[[1]][[3]])) &&
+             !("" %in% str_lits(keep_def[[1]][[3]])))
+  "COMPARE_NONE" %in% all.names(sel) && !("" %in% str_lits(sel))
+}
+refill_ok <- const_ok && length(choices_def) == 1L && length(refills_src) >= 1L && attempt({
+  fdef <- choices_def[[1]][[3]]; body_last <- body(eval(fdef))
+  last <- if (is.call(body_last) && identical(body_last[[1]], as.name("{"))) body_last[[length(body_last)]] else body_last
+  identical(fn_of(last), "c") && length(last) >= 3L && identical(last[[2]], as.name("COMPARE_NONE")) &&
+    (is.null(names(last)) || !nzchar(names(last)[2])) &&
+    all(vapply(refills_src, function(r) {
+      is.call(r$choices) && identical(fn_of(r$choices), ".siteChoices") && is.null(r$options) &&
+        !isTRUE(r$server) && selected_ok(r$selected)
+    }, logical(1)))
+})
+compare_reads <- function(e, parent = "") {
+  if (!is.call(e)) return(NULL)
+  if ((identical(e[[1]], as.name("$")) || identical(e[[1]], as.name("[["))) &&
+      identical(e[[2]], as.name("input")) &&
+      (identical(e[[3]], as.name("compareSite")) || identical(e[[3]], "compareSite"))) return(parent)
+  out <- NULL
+  for (i in seq_along(e)[-1L]) {
+    if (!identical(e[[i]], quote(expr = ))) out <- c(out, compare_reads(e[[i]], fn_of(e)))
+  }
+  out
+}
+reads <- unlist(lapply(server_exprs, compare_reads))
+f <- cmp_env$compare_site
+sites <- available_sites()
+readers_ok <- const_ok && length(reads) >= 1L && all(reads == "compare_site") && is.function(f) &&
+  attempt(is.null(f("")) && is.null(f(unname(none))) && is.null(f(none)) && is.null(f(NULL)) &&
+            is.null(f(NA_character_)) && is.null(f(c("HARV", "SRER"))) && is.null(f("ZZZZ")) &&
+            is.null(f("../precomputed")) && identical(f("HARV"), "HARV") &&
+            is.null(f("SRER", setdiff(sites, "SRER"))) && identical(f("HARV", setdiff(sites, "SRER")), "HARV"))
+cat(sprintf("  %-52s %s\n", "(vii) the \"(no comparison)\" entry",
+            sprintf("value %s, settings %s [constant %s, no literal %s, build %s, refill %s, readers %s]",
+                    if (const_ok) sprintf('"%s"', unname(none)) else "missing",
+                    if (length(compare_cfg)) sub("^<script[^>]*>(.*)</script>$", "\\1", compare_cfg) else "none",
+                    yn(const_ok), yn(literal_ok), yn(build_ok), yn(refill_ok), yn(readers_ok))))
+assert(const_ok && literal_ok && build_ok && refill_ok && readers_ok,
+       paste("(vii) \"(no comparison)\" has one value, COMPARE_NONE in global.R; ui.R builds it first with",
+             "selectizeInput() and the placeholder, server.R's refills keep it first, and every",
+             "input$compareSite goes through compare_site()"))
+
+# (viii) a date window with sampled traps and no ground beetle record (DSNY
+# 2013-01-01 to 2013-12-31: 68 plot-bouts, 3,766 trap-nights, no carabid). On
+# 945de93 output$heroStats was NULL there, so the band, "change site" and the
+# report and data links were not on the page while the monthly chart said to
+# widen the window "via change site". The band draws with its controls, and one
+# line in place of the tiles says what the window holds.
+hero <- list()
+suppressWarnings(suppressMessages(shiny::testServer(server_fn, {
+  session$setInputs(stateSel = "AZ")
+  session$setInputs(site = "SRER")                  # the boot skip: no load
+  session$setInputs(stateSel = "FL")
+  session$setInputs(site = "DSNY")
+  session$setInputs(dateRange = as.Date(c("2013-01-01", "2013-12-31")))
+  session$setInputs(loadBtn = 1)
+  hero$site <<- rv$siteCode
+  hero$catch <<- sum(rv$data$record_type == "catch")
+  hero$html <<- tryCatch(paste(as.character(output$heroStats$html), collapse = ""), error = function(e) "")
+})))
+hero_has <- function(x) grepl(x, hero$html %||% "", fixed = TRUE)
+hero$controls <- all(vapply(c('id="changeSite"', 'id="reportPdf"', 'id="reportCsv"'), hero_has, logical(1)))
+hero$line <- hero_has("This date window holds 68 sampled trap bouts (3,766 trap-nights) and no ground beetle record.")
+cat(sprintf("  %-52s site %s, catch rows %s; band and controls %s, the line %s\n",
+            "(viii) DSNY 2013, a window with no beetle", hero$site %||% "NULL", hero$catch %||% "NA",
+            yn(hero$controls), yn(hero$line)))
+assert(identical(hero$site, "DSNY") && identical(hero$catch, 0L) && isTRUE(hero$controls) && isTRUE(hero$line),
+       "(viii) DSNY 2013: the band draws with change site, the PDF and the data links, and says the window holds 68 sampled trap bouts and no beetle")
+
+# (ix) a listed species with no rate (DSNY 2013-08-01 to 2014-12-31). The one
+# Stenocrepis mexicana in that window came from a plot-bout whose traps stayed
+# open 28 days (DSNY_009, 2014-08-06), so its catch and trap-nights are left
+# out of every rate and community_table() gives it NA, as the search index does
+# for 8 species-sites over the full record. Its bar printed "NA /100TN" and its
+# hover "NA per 100 trap-nights" on 945de93. They say "no rate" (rate_text() in
+# R/helpers.R); 0 would read as a measured rate.
+bar <- list()
+suppressWarnings(suppressMessages(shiny::testServer(server_fn, {
+  session$setInputs(stateSel = "AZ")
+  session$setInputs(site = "SRER")                  # the boot skip: no load
+  session$setInputs(stateSel = "FL")
+  session$setInputs(site = "DSNY")
+  session$setInputs(dateRange = as.Date(c("2013-08-01", "2014-12-31")))
+  session$setInputs(loadBtn = 1)
+  w <- tryCatch(jsonlite::fromJSON(output$commBar, simplifyVector = FALSE), error = function(e) NULL)
+  t1 <- if (is.null(w)) NULL else Filter(function(t) identical(t$type, "bar"), w$x$data)[[1]]
+  bar$names <<- unlist(t1$customdata); bar$text <<- unlist(t1$text); bar$hover <<- unlist(t1$hovertemplate)
+  bar$cards <<- tryCatch(paste(as.character(output$meetBeetles$html), collapse = ""), error = function(e) "")
+})))
+i_sm <- match("Stenocrepis mexicana", bar$names)
+bar$ok <- !is.na(i_sm) && identical(bar$text[i_sm], "no rate") &&
+  grepl("<br>no rate: its catch here is left out of every rate<br>", bar$hover[i_sm], fixed = TRUE) &&
+  !any(grepl("NA", bar$text, fixed = TRUE)) && !any(grepl("NA per", bar$hover, fixed = TRUE)) &&
+  !grepl("NA per", bar$cards, fixed = TRUE) && sum(bar$text == "no rate") == 1L
+cat(sprintf("  %-52s Stenocrepis mexicana's label %s; %d bars, %d say no rate\n",
+            "(ix) DSNY 2013-08 to 2014-12, a species with no rate",
+            if (is.na(i_sm)) "missing" else sprintf('"%s"', bar$text[i_sm]), length(bar$text), sum(bar$text == "no rate")))
+assert(isTRUE(bar$ok),
+       "(ix) DSNY 2013-08 to 2014-12: Stenocrepis mexicana's bar and hover say no rate, and no bar, hover or card prints NA")
 
 cat("OK: Ground Beetle boot skip and restore contracts passed.\n")

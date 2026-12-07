@@ -764,6 +764,76 @@ assert(all(beetle_plot_bouts(dsny_13)$no_record) && is.na(rate_trapnights(dsny_1
          sum(beetle_plot_bouts(dsny_1314)$no_record) == 39L && rate_trapnights(dsny_1314) == 4901,
        "DSNY: a 2013 window has no rate; 2013-08-01 to 2014-12-31 rates 2014's 4,901 trap-nights")
 
+# A listed species with no rate: at DSNY 2013-08 to 2014-12 the one Stenocrepis
+# mexicana came from a long deployment, so its rate is NA (no catch in the rated
+# trap-nights), not 0. rate_text() prints it as "no rate" on the community bars
+# at both widths, and leaves every other rate as it printed before.
+ct_1314 <- community_table(dsny_1314)
+sm <- ct_1314[ct_1314$scientificName == "Stenocrepis mexicana", ]
+assert(nrow(sm) == 1L && sm$individuals == 1 && is.na(sm$cpn) && sum(is.na(ct_1314$cpn)) == 1L &&
+         identical(rate_text(c(1.51, NA, 0), ""), c("1.51", "no rate", "0")) &&
+         identical(rate_text(c(1.51, NA), " /100TN"), c("1.51 /100TN", "no rate")) &&
+         identical(rate_text(0.03), "0.03 per 100 trap-nights"),
+       "DSNY 2013-08 to 2014-12: Stenocrepis mexicana (1 individual, long deployment) has no rate and prints \"no rate\"")
+
+# ---- the long-deployment flag's days (beetle_qc()) ---------------------------
+# The flag printed "stayed open 28 to 28 days on average" when its plot-bouts
+# all ran the same length (GUAN's 10 long plot-bouts; DSNY 2013's one). One
+# number when the two ends round the same, and "this plot-bout" for one.
+long_detail <- function(d) {
+  f <- Filter(function(x) identical(x$key, "longdeploy"), beetle_qc(d)$flags)
+  if (length(f) == 1L) f[[1]]$detail else NA_character_
+}
+ld_guan <- long_detail(guan_w); ld_dsny <- long_detail(dsny_13); ld_yell <- long_detail(yell)
+assert(startsWith(ld_guan, "Traps in these plot-bouts stayed open 28 days on average (the usual bout here ran 14).") &&
+         startsWith(ld_dsny, "Traps in this plot-bout stayed open 28 days on average") &&
+         startsWith(ld_yell, "Traps in these plot-bouts stayed open 118 to 119 days on average") &&
+         !grepl("28 to 28", paste(ld_guan, ld_dsny)),
+       "long-deployment flag: one number when the ends are equal (GUAN 28, DSNY 2013's one plot-bout 28), a range when not (YELL 118 to 119)")
+
+# ---- the PDF report in a window with no beetle (R/report_pdf.R) ------------
+# The report's diversity line named "a single-species catch" whenever q0 had no
+# value, so the DSNY 2013 window, which holds 68 sampled plot-bouts and no
+# beetle, read as a one-species catch. It now says no ground beetle was caught.
+# The composer's own paragraphs are recorded as it draws them.
+source("R/report_pdf.R")
+report_paras <- function(d, label) {
+  said <- character(0)
+  real_draw_para <- draw_para
+  assign("draw_para", function(txt, ...) { said <<- c(said, txt); real_draw_para(txt, ...) }, envir = globalenv())
+  on.exit(assign("draw_para", real_draw_para, envir = globalenv()), add = TRUE)
+  f <- tempfile(fileext = ".pdf"); on.exit(unlink(f), add = TRUE)
+  suppressWarnings(render_beetle_report(f, d, label, FALSE, site = "DSNY"))
+  said
+}
+div_13 <- grep("^Hill numbers", report_paras(dsny_13, "DSNY 2013"), value = TRUE)
+div_1314 <- grep("^Hill numbers", report_paras(dsny_1314, "DSNY 2013-2014"), value = TRUE)
+genus_only <- dsny_1314; genus_only$species_level <- FALSE     # the same catch, none named to species
+div_genus <- grep("^Hill numbers", report_paras(genus_only, "DSNY genus only"), value = TRUE)
+assert(length(div_13) == 1L && grepl("dominant species - no ground beetle caught.", div_13, fixed = TRUE) &&
+         length(div_genus) == 1L && grepl("dominant species - no beetle identified to species.", div_genus, fixed = TRUE) &&
+         length(div_1314) == 1L && grepl("q0 = 18 species", div_1314, fixed = TRUE) &&
+         !grepl("single-species|no ground beetle|no beetle", div_1314),
+       "PDF diversity line: DSNY 2013 says no ground beetle was caught (was \"a single-species catch\"), a catch with no species-level ID says so, and 2013-08 to 2014-12 names its 18 species")
+
+# The composer gives the closing chart (chart_season()) from 1.6 to 2.9 in. At
+# 1.6 in its y-axis title "catch / 100 trap-nights" ran about 1.03 in along a
+# panel about 0.75 in high, up into the subtitle (DELA and YELL page 2). Laid
+# out at 1.6 in on the report's own device, the title must fit along its panel.
+season_fit <- function(d, h = 1.6) {
+  f <- tempfile(fileext = ".pdf"); PDF_DEV(f, width = PG$cw, height = h)
+  on.exit({ grDevices::dev.off(); unlink(f) }, add = TRUE)
+  g <- ggplot2::ggplotGrob(chart_season(d))
+  fixed <- vapply(seq_along(g$heights), function(i) grid::unitType(g$heights[i]) != "null", logical(1))
+  panel <- h - sum(grid::convertHeight(g$heights[fixed], "in", valueOnly = TRUE))
+  yl <- g$grobs[[which(g$layout$name == "ylab-l")]]$children[[1]]
+  c(panel = panel, title = grid::convertWidth(grid::grobWidth(grid::textGrob(yl$label, gp = yl$gp)), "in", valueOnly = TRUE))
+}
+fit_dela <- season_fit(real_site("DELA")); fit_yell <- season_fit(yell)
+assert(fit_dela[["title"]] <= fit_dela[["panel"]] && fit_yell[["title"]] <= fit_yell[["panel"]],
+       sprintf("PDF closing chart at 1.6 in: the y-axis title (%.2f in) fits along the panel (%.2f in) at DELA and YELL",
+               fit_dela[["title"]], fit_dela[["panel"]]))
+
 # ---- the site's stated climate driver (R/climate.R) --------------------------
 # The lead driver comes from the site's climate setting through the stated
 # table, never from a search. Thin years are not used.

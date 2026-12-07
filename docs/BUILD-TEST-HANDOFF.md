@@ -57,6 +57,83 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-06 19:40 MST - "(no comparison)" has a value of its own in the compare picker, and the five items seen in PR #43, draft PR / [Claude]
+
+- **Scope:** branch `fix/compare-none-value` from `945de93` (PR #43's merge), worktree
+  `_b1206/gb-picker`, under `BATCH-2026-12-06-RULES.md` and `GB-PICKER-BRIEF.md`. Six
+  commits, then this entry: the picker (`ead6376`: `global.R`, `ui.R`, `server.R`,
+  `scripts/test_server_restore.R`); the site band in a window with no record (`5aa736f`:
+  `server.R`, case (viii), and `scripts/check_shell_contracts.mjs`, which now counts ten
+  banner spans); the PDF diversity line with no catch (`5ad7bc2`, `R/report_pdf.R`); one
+  number of long-deployment days (`e0ec61f`, `R/helpers.R`); "no rate" for a listed species
+  with no rated catch (`a0ca6d3`, `R/helpers.R`, `server.R`, case (ix)); the PDF closing
+  chart's y-axis title (`5a0c688`, `R/report_pdf.R`). Each carries `manifest.json` and its
+  check. Data files, workflows, the release (RELEASE-2026,
+  <https://doi.org/10.48443/q9ne-6b77>) and the Driver artifacts are unchanged:
+  `data/annual_signals.rds`, `data/precomputed.rds` and `data/search_index.rds` keep md5
+  `593ff607...`, `50a0af7b...` and `6c649b3a...`. No NEON request, no token. R 4.5.2 on
+  this Mac; Playwright Chromium with NEON hosts blocked, `945de93` and the branch side by
+  side at SRER, 1440 px with a mouse and 390 px (Pixel 7) with taps.
+- **The picker on `945de93`:** the entry's value was "", which Shiny's
+  `selectize-plugin-a11y.js` skips. Opened from an unfocused field the entry had no role or
+  id (0 of 3 opens per width); focused, or opened with ArrowDown, `aria-activedescendant`
+  and the live region named "ABBY · Abby Road" while the highlight sat on "(no
+  comparison)" (0 of 9 opens per width named the entry).
+- **The fix:** `COMPARE_NONE <- c("(no comparison)" = "(none)")` and `compare_site()` in
+  `global.R`, on Plant Phenology's `CLOCK_ALL_SPECIES` and `clock_species()`. `ui.R` builds
+  the entry first with `selectizeInput()` and the placeholder, no `allowEmptyOption`;
+  `.siteChoices()` and every refill keep it first; every read of `input$compareSite` goes
+  through `compare_site()`, which reads the value, "" (Backspace), NULL, NA, two values, an
+  unknown site and the loaded site as no comparison.
+- **The picker on the branch:** role, id, `aria-activedescendant` and the live region name
+  the entry in 9 of 9 opens per width. Picking HARV draws both sites and toasts once;
+  picking "(no comparison)", ArrowUp to the top and Enter, Backspace with the list closed,
+  and picking it after a switch to JORN each draw the loaded site alone with no toast. 0
+  console errors. `?site=HARV`, the same link after comparing JORN, and the remembered site
+  each open with "(no comparison)"; no link or bookmark in the app names a comparison.
+- **Checks that fail on `945de93`:** case (vi) (a comparison turned off four ways) and
+  case (vii) (constant, no literal, build, refill, readers: all five fail there). 15
+  mutations of the branch are each caught: constant (an empty value, another label), no
+  literal (the value written into `ui.R`, or into a fallback), build (`allowEmptyOption`,
+  no placeholder, `selectInput()`), refill (the entry last, an empty fallback, a refill
+  written by hand), readers (four raw reads), and the loaded site kept as its own
+  comparison, by (vi).
+- **The five items, each with a check that fails on `945de93`:** (1) DSNY 2013-01-01 to
+  2013-12-31 (68 sampled plot-bouts, 3,766 trap-nights, no carabid): the band draws with
+  "change site", "report (PDF)" and "data + codebook", each 44 px high, in view and on top
+  at 390 and 1440 px; the PDF (37,321 bytes) and the zip (9,331 bytes) download with their
+  file headers; one line in place of the tiles says what the window holds. On `945de93`
+  the band and those controls are absent. Case (viii). (2) The PDF diversity line reads "no
+  ground beetle caught" in that window and "no beetle identified to species" when beetles
+  were caught and none named; it read "a single-species catch". (3) The long-deployment
+  flag reads "28 days" at GUAN 2015-10-19 to 2018-09-16 and "this plot-bout ... 28 days" at
+  DSNY 2013; YELL keeps "118 to 119". (4) *Stenocrepis mexicana* at DSNY 2013-08 to
+  2014-12 (one individual, from a 28-day deployment, so no rate, as for 8 species-sites in
+  the search index) stays on the chart, since it was caught, named and counted in richness;
+  its bar, hover, card and the overview line print "no rate" where they printed "NA".
+  Case (ix) and a `rate_text()` check. (5) The closing chart's y-axis title is "/100 TN",
+  the unit the report's species table defines; the subtitle still spells it out. The old
+  title (1.03 in) ran past its panel in 38 of the 47 full-coverage reports, 15 of them at
+  1.6 in (panel 0.75 in), where it reached the subtitle (DELA, YELL). Over the 47 sites the
+  layout logs (page counts, each chart's place) are byte-identical to `945de93`'s, no chart
+  reaches the footer, and only the closing chart's page differs in text and pixels.
+- **Commands:** `Rscript --vanilla scripts/test_helpers.R` and
+  `scripts/test_server_restore.R`, scratch Playwright probes (picker, a11y modes, restore,
+  band, bar labels), a mutation harness over 15 copies, a 47-site layout log with
+  `pdftotext` and `pdftoppm -r 50` page by page and `cmp`, `node ci/manifest.mjs fix`,
+  `NODE_PATH="$(npm root -g)" BOOT_PORT=7795 bash ci/local.sh`.
+- **Local:** the first `ci/local.sh` run stopped on `check_shell_contracts.mjs` (9 banner
+  spans expected, 10 found, the band's new line); with the count at 10 it passed (56 s):
+  boot ok, phone ok (HARV 614 ms after Explore), manifest 118 files match.
+- **Seen, not changed:** at 390 px the Seasonality heatmap's note "monthly avg /100
+  trap-nights · 2015–2023 pooled" runs 83 px past the right edge and is cut off
+  (`server.R`, the note in `phenoHeat`), on `945de93` and here alike. In the PDF a species
+  with no rate prints "-" in the species table and has no bar in the community chart.
+- **Not verified:** the deployed app, WebKit and Firefox, a real phone, a screen reader
+  (the a11y markup was read from the DOM), and the fonts on Connect Cloud's host (the
+  y-axis check runs on CI's ubuntu-22.04).
+- **Next action:** the lead reviews the draft PR and merges it or asks for a change.
+
 ## 2026-12-06 17:50 MST - the no-record rule reads the whole record through a date window; the PDF chart clears the footer, PR #43 / [Claude]
 
 Amended 2026-12-06 18:15 MST after the lead's second review (the window fix accepted; the
