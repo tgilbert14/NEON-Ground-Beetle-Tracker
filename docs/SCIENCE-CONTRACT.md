@@ -29,8 +29,10 @@ by the field-effort table. Its most specific available identity is:
 
 The application may aggregate that to plot-bout or site-time grains only after the
 physical opportunities are resolved. A valid sampled opportunity with no carabid
-catch contributes effort and a zero outcome. Missing, invalid, or indeterminate
-effort contributes neither a zero nor an estimated denominator.
+catch contributes effort and a zero outcome, except in a site-year where no
+opportunity holds a carabid record: that zero is not confirmed (below). Missing,
+invalid, or indeterminate effort contributes neither a zero nor an estimated
+denominator.
 
 The biological outcome grain is a taxon catch record within a sampled opportunity.
 Positive sorting records cannot, by themselves, enumerate zero-catch sampling
@@ -64,13 +66,33 @@ For an eligible scope:
   threshold: one beetle in one plot-bout keeps the year's rate. RELEASE-2026 has two
   such years, DSNY 2013 (68 plot-bouts, 3,654 trap-nights in the rate) and OSBS 2013
   (49 plot-bouts, 2,506 trap-nights), which read 0.00 before. The rule lives in
-  `beetle_site_years()` (`no_record`, reason `NO_RECORD_REASON` in `R/helpers.R`),
-  and the trend, its verdict, the driver card, the effort table and the Atlas feed
-  all read it there. The chart bands the year with its note. The pooled rates (the site
-  rate, species and month rates, detection frequency and indicator fidelity) still
-  count those plot-bouts as sampled with no catch: DSNY's site rate is 4.67 per 100
-  trap-nights with them and 5.10 without, OSBS's 4.39 and 4.62. Whether they leave
-  the pooled rates too is open (`docs/BUILD-TEST-HANDOFF.md`, 2026-12-06).
+  one place, `beetle_plot_bouts()` (`no_record`, reason `NO_RECORD_REASON` in
+  `R/helpers.R`). `beetle_site_years()` reads it, and the trend, its verdict, the
+  driver card, the effort table and the Atlas feed read it there. The chart bands
+  the year with its note.
+- The pooled numbers follow the same rule (a second lead decision, 2026-12-06):
+  every pooled view reads `beetle_confirmed_plot_bouts()` or
+  `beetle_rate_plot_bouts()`, so the plot-bouts of a year with no carabid record
+  leave the site rate, the species and month rates, the heatmap's sampled months,
+  detection frequency, species accumulation, indicator values, the range map, the
+  site table, the search index and the trend's season calendar. The trap-night tile
+  and the effort totals still count them, and the yearly series, the site-years and
+  the Atlas feed do not change. RELEASE-2026, before and after: DSNY's site rate
+  4.67 to 5.10 per 100 trap-nights (43,405 to 39,751 trap-nights in the rate), OSBS's
+  4.39 to 4.62 (49,592 to 47,086); detection frequency over 923 to 856 plot-bouts at
+  DSNY and 1,044 to 995 at OSBS; the accumulation curve over 964 to 896, 1,064 to
+  1,015, and 224 to 214 at YELL, whose 2022 has no record and was all long
+  deployments. A site with no carabid record in any year has no pooled rate.
+- The date window does not move the rule (a lead decision, 2026-12-06). A site-year
+  is judged on the site's whole loaded record: `filter_window()` marks every row
+  with its site-year's answer (`mark_record_years()`, column `year_has_record`)
+  before it cuts, and `beetle_plot_bouts()` keeps the mark wherever a row carries
+  it. A window that ends before a year's first record, or starts after its last,
+  keeps that year's sampled plot-bouts as confirmed zeros. A table that never went
+  through a window (a bundle, the precompute, the feed, a test fixture) carries no
+  mark and is judged on its own rows. Before the fix, GUAN 2015-10-19 to
+  2018-09-16 flagged 100 of its 360 plot-bouts and rated over 14,000 trap-nights;
+  the whole-record answer is none flagged and 18,186.
 - A site-year is thin when its trap-nights, after long deployments leave, are under
   half the site's median year. A thin year is drawn grey, keeps its value, and is
   left out of every trend fit and verdict.
@@ -97,8 +119,13 @@ For an eligible scope:
   catch per 100 trap-nights, with raw individuals in the tooltip; the site table
   carries a catch per 100 trap-nights column. Site-years with no rate stay out of
   the ordination. The indicator values, the range map and the site table leave out
-  long-deployment plot-bouts, but still count the plot-bouts of a year with no
-  beetle record (DSNY and OSBS 2013) as sampled with no catch.
+  long-deployment plot-bouts and the plot-bouts of a year with no beetle record
+  (DSNY and OSBS 2013). Indicator specificity is a share across sites, so that rule
+  moves indicator rows at other sites too: on RELEASE-2026, 36 of 506 rows move,
+  20 at DSNY and OSBS and 16 at ten other sites, where the indicator value moves by
+  0.4 or less and Oxycrepis crenata's indicator site moves from TALL to OSBS (3.6 at
+  both). The largest move is Pasimachus sublaevis at DSNY, 66.2 to 74.5. The
+  ordination does not change.
 - Indicator-species fidelity counts only plot-years with at least 5 bouts, said in
   one line under the table. A species is left out when a site whose fidelity cannot
   be assessed (no such plot-years; today only BARR) would outscore its best
@@ -107,7 +134,8 @@ For an eligible scope:
 ### Occupancy-like summaries
 
 - The denominator is sampled opportunity units at the stated grain, including
-  valid non-detections.
+  valid non-detections, and leaving out the units of a site-year with no carabid
+  record (their non-detections are not confirmed).
 - A ratio formed only from units containing positive carabid records is a
   catch-conditioned detection share and must not be called occupancy.
 - No detection-probability correction is implied unless a separate reviewed model
@@ -142,7 +170,12 @@ For an eligible scope:
   and when it also holds on a season-standardised series: core months are those
   sampled in at least 75% of years, a year missing a core month is a partial
   season (for example 2020, when NEON reduced sampling for COVID), and the check
-  refits on full-coverage years only (at least 6). When 2023 is in the series the
+  refits on full-coverage years only (at least 6). The calendar counts years and
+  months from the plot-bouts behind the pooled rates, so a year with no carabid
+  record does not count: at DSNY that makes May a core month and 2021 (no May bout)
+  a partial season. The season check reads p = 0.28, not 0.17, and the verdict
+  keeps its words; the paragraph under it and the 2021 hover add the app's usual
+  line naming 2021 as a partial season. When 2023 is in the series the
   season check also leaves 2023 out, so both exclusions apply together. A check
   that lacks 6 comparable years is reported as "cannot be confirmed", not as a
   failure.
@@ -256,3 +289,18 @@ own helpers, under the suite feed contract `neon-annual-signals-v1`:
     beetle in one plot-bout keeps it: `scripts/test_annual_signals.R` (a made-up
     site through the feed builder and the trend) and the oracle fixture in
     `scripts/verify_bundle.R`.
+12. The pooled rule: the made-up site's pooled rate leaves its no-record year out
+    (100 x 78 / 504, not / 672) in `scripts/test_annual_signals.R`; the real-site
+    pooled values above (site rate, detection, accumulation, a monthly rate and a
+    heatmap cell, the season check, indicator fidelity, the range map, YELL) in
+    `scripts/test_helpers.R`; and `scripts/verify_bundle.R` recounts every site's
+    pooled trap-nights and rate on its own, checks them against the site index, the
+    range-map table and the search index, and carries a fixture for the rule
+    (100 x 76 / 336, not / 504).
+13. The rule through a date window, in `scripts/test_helpers.R`: a made-up year
+    whose first two bouts caught nothing, windowed to end before its first record,
+    keeps those plot-bouts in the denominator (168 trap-nights, none flagged); a
+    window of a window keeps the whole-record answer; a plain subset that skipped
+    the window is judged on its own rows; GUAN 2015-10-19 to 2018-09-16 flags none
+    of its 360 plot-bouts and rates over 18,186 trap-nights; DSNY 2013 alone has no
+    rate, and a window starting inside it keeps 2014's 4,901 trap-nights.

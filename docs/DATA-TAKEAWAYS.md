@@ -29,11 +29,19 @@ confirmed zero:
 - **The driver card** at both sites pairs 9 years, not 10. At OSBS the spring temperature row
   (tried, not stated) moves from r = +0.79 (corrected p = 0.04) to +0.59 (0.27). Neither site
   states a weather driver for ground beetles, so no card line or tier changes.
-- **The pooled rates still count those plot-bouts as sampled with no catch**: the site rate
-  (DSNY 4.67 per 100 trap-nights, 5.10 without 2013; OSBS 4.39 and 4.62), the species and
-  month rates (DSNY September 7.54, 9.47 without 2013), detection frequency (DSNY 923
-  plot-bouts, 856 without) and indicator fidelity (*Pasimachus sublaevis* at DSNY 77%, 86%
-  without). Whether 2013 leaves those too is open for the lead.
+- **The pooled numbers now follow the same rule** (a second lead decision the same day). The
+  2013 plot-bouts leave the site rate (DSNY 4.67 to 5.10 per 100 trap-nights, OSBS 4.39 to
+  4.62), the species and month rates (DSNY September 7.54 to 9.47, OSBS July 4.73 to 5.32),
+  detection frequency (DSNY over 923 to 856 plot-bouts, OSBS 1,044 to 995), species
+  accumulation (DSNY 964 to 896 plot-bouts, OSBS 1,064 to 1,015, and YELL 224 to 214, whose
+  2022 has no record and was all long deployments), indicator values and the trend's season
+  calendar. Indicator specificity is a share across sites, so 36 of 506 indicator rows move:
+  20 at DSNY and OSBS, the largest *Pasimachus sublaevis* at DSNY (66.2 to 74.5, fidelity 77%
+  to 86%), and 16 at ten other sites by 0.4 or less. At DSNY, May becomes a core month of the
+  season calendar and 2021 (no May bout) a partial season. The trend's season check reads
+  p = 0.28, not 0.17, and the verdict keeps its words; the paragraph under it adds the app's
+  usual line naming 2021 as a partial season, and the chart draws 2021 hollow. The trap-night
+  totals, the yearly series, the ordination and the Atlas feed do not change.
 
 ## December 2026: what the effort audit changed
 
@@ -220,10 +228,12 @@ exactly as the suite's hard-won truths predict:
 - Where it can **strengthen the cascade**, the inputs (not the stats) are the lever, mirroring the
   desert-seasonal-split insight: the beetle response is monthly cpn, the env drivers are monthly
   precip/temp/greenup co-located bundles. The app now has that **winter/monsoon/spring seasonal
-  split** (the seasonal climate card). It now correlates only comparable years (partial
-  seasons and 2023 left out), and at SRER only 3 such years have the seasonal climate inputs,
-  so the card reads "too few years to read a link". Rainfall is also
-  missing from the bundled environment data at 27 of 46 sites, including JORN.
+  split** (the seasonal climate card, on Daymet weather for every site). The card tests every
+  year the Atlas feed does not mark thin, partial-season years and 2023 included. At SRER that
+  is 7 years, 2016 to 2023 without 2020, and the card reads "No clear link yet in these 7
+  years, 2016 to 2023: r = −0.22, p = 0.59"; at JORN, 8 years, r = −0.19, p = 0.65. The
+  monthly driver scan reads the bundled NEON rain-gauge series instead, which is missing at 28
+  of 47 sites, including JORN.
 - **For the integrator (Driver Cascade):** feed this app's *pooled, species-level* activity-density
   and the per-site green-up overlay, NOT the per-site env correlations (they don't survive the null).
   The one robust suite link, **temperature → green-up onset**, sits upstream of this rung; beetles

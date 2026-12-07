@@ -109,12 +109,8 @@ load_site_bundle <- function(site) {
   NULL
 }
 
-# Filter a cleaned table to a [start, end] date window.
-filter_window <- function(d, start_date, end_date) {
-  if (is.null(d) || !"date" %in% names(d)) return(d)
-  lo <- as.Date(start_date); hi <- as.Date(end_date)
-  d[!is.na(d$date) & d$date >= lo & d$date <= hi, , drop = FALSE]
-}
+# filter_window(), the date window, lives in R/helpers.R beside the no-record
+# rule it carries (mark_record_years()).
 
 # Which sites have any data (real bundle or demo) — drives the picker + map.
 available_sites <- function() {
@@ -217,7 +213,9 @@ precompute_fingerprint <- function() {
 # 2: site_years (effort by site-year) and site_index kept_ratio / trapnights_rate.
 # 3: site_years record_plot_bouts, no_record and unavailable_why (a year with no
 #    carabid record in any plot-bout has no rate).
-PRECOMP_SCHEMA <- 3L
+# 4: site_index trapnights_rate and cpn, species_sites and indicators leave out
+#    the plot-bouts of a year with no carabid record (beetle_confirmed_plot_bouts()).
+PRECOMP_SCHEMA <- 4L
 
 build_national_index <- function() {
   sites <- available_sites()

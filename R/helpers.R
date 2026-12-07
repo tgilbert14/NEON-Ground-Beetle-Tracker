@@ -187,9 +187,13 @@ THIN_EFFORT_SHARE <- 0.5
 # September, against 94 to 331 beetles in every later year at both sites. The
 # rule is general and has no threshold: one record in one plot-bout keeps the
 # year's rate. A year that already has no rate because of long deployments
-# keeps that reason (YELL 2022 has no record either). beetle_site_years() applies
-# it, and the trend, the PDF, the effort table, the dated notes and the Atlas
-# feed all read it from there.
+# keeps that reason (YELL 2022 has no record either). beetle_plot_bouts() marks
+# such a year's plot-bouts (no_record). beetle_site_years() reads the mark, and
+# the trend, the PDF, the effort table, the dated notes and the Atlas feed read
+# it from there. The pooled views (the site rate, monthly rates and heatmap,
+# detection frequency, accumulation, indicator values, the season calendar and
+# the precomputed and search indexes) leave those plot-bouts out through
+# beetle_confirmed_plot_bouts() (a second lead decision, 2026-12-06).
 NO_RECORD_REASON <- paste(
   "No ground beetle record in any trap this year, and the data cannot tell traps",
   "that caught none from samples never sorted, so this year has no rate")
@@ -212,9 +216,26 @@ long_deployment <- function(trapnights, traps_sampled) {
 
 .plot_bout_key <- function(d) paste(d$siteID, d$plotID, as.character(d$collectDate), sep = "|")
 
+# The no-record rule judges a site-year on all of its plot-bouts. A date window
+# can cut a year before its first record or after its last, and the rows left
+# in the window would then read as a year with no record. So filter_window()
+# first marks every row with its site-year's answer on the whole table it is
+# given (mark_record_years(), column RECORD_YEAR_MARK), and beetle_plot_bouts()
+# keeps that answer wherever a row carries the mark. The mark travels with the
+# rows through every later subset. Rows that never went through a window carry
+# no mark, and the rule reads their own plot-bouts.
+RECORD_YEAR_MARK <- "year_has_record"
+
 # One row per sampled plot x bout: siteID, plotID, collectDate, trapnights,
-# traps_sampled, year, mon, ym, days_per_trap, long. New bundles read the explicit
-# effort anchors; legacy bundles fall back to the effort copied onto catch rows.
+# traps_sampled, year, mon, ym, days_per_trap, long, has_record, no_record. New
+# bundles read the explicit effort anchors; legacy bundles fall back to the
+# effort copied onto catch rows.
+#   has_record  the plot-bout holds at least one carabid record
+#   no_record   no sampled plot-bout of its site-year holds one (NO_RECORD_REASON);
+#               on marked rows, the answer the whole table gave (RECORD_YEAR_MARK).
+#               This is the one place the rule is written: beetle_site_years(),
+#               beetle_confirmed_plot_bouts() and mark_record_years() read these
+#               two columns.
 beetle_plot_bouts <- function(d) {
   if (is.null(d) || !nrow(d) || !"trapnights" %in% names(d)) return(NULL)
   e <- if (effort_opportunity_complete(d)) beetle_effort_rows(d) else d
@@ -223,6 +244,8 @@ beetle_plot_bouts <- function(d) {
   u <- data.frame(siteID = e$siteID, plotID = e$plotID, collectDate = e$collectDate,
                   trapnights = suppressWarnings(as.numeric(e$trapnights)),
                   traps_sampled = suppressWarnings(as.integer(e$traps_sampled)),
+                  year_mark = if (RECORD_YEAR_MARK %in% names(e)) as.logical(e[[RECORD_YEAR_MARK]])
+                              else rep(NA, nrow(e)),
                   stringsAsFactors = FALSE)
   u <- u[is.finite(u$trapnights) & u$trapnights > 0 & !is.na(u$collectDate), , drop = FALSE]
   u <- u[!duplicated(u[, c("siteID", "plotID", "collectDate", "trapnights")]), , drop = FALSE]
@@ -233,18 +256,65 @@ beetle_plot_bouts <- function(d) {
   u$ym <- substr(as.character(dt), 1, 7)
   u$days_per_trap <- days_per_trap(u$trapnights, u$traps_sampled)
   u$long <- long_deployment(u$trapnights, u$traps_sampled)
+  # Which plot-bouts hold any carabid record (long ones too), and the site-years
+  # in which none does.
+  ca <- beetle_catches(d)
+  if (!is.null(ca) && nrow(ca) && !"siteID" %in% names(ca)) ca$siteID <- NA_character_
+  u$has_record <- .plot_bout_key(u) %in%
+    (if (!is.null(ca) && nrow(ca)) unique(.plot_bout_key(ca)) else character(0))
+  site_year <- paste(u$siteID, u$year, sep = "|")
+  u$no_record <- ifelse(is.na(u$year_mark), !(site_year %in% site_year[u$has_record]), !u$year_mark)
+  u$year_mark <- NULL
   u
 }
 
-# The plot-bouts every rate is built on: sampled, and not a long deployment.
-beetle_rate_plot_bouts <- function(d) {
+# Mark every row with whether its site-year holds a carabid record in this whole
+# table (RECORD_YEAR_MARK), read from beetle_plot_bouts(). Call it on the site's
+# whole loaded record; filter_window() does so before it cuts the rows.
+mark_record_years <- function(d) {
+  if (is.null(d) || !nrow(d)) return(d)
+  if (RECORD_YEAR_MARK %in% names(d)) d[[RECORD_YEAR_MARK]] <- NULL
   pb <- beetle_plot_bouts(d)
+  if (is.null(pb) || !nrow(pb)) return(d)
+  with_record <- unique(paste(pb$siteID, pb$year, sep = "|")[!pb$no_record])
+  sid <- if ("siteID" %in% names(d)) d$siteID else rep(NA_character_, nrow(d))
+  yr <- as.integer(format(as.Date(substr(as.character(d$collectDate), 1, 10)), "%Y"))
+  d[[RECORD_YEAR_MARK]] <- paste(sid, yr, sep = "|") %in% with_record
+  d
+}
+
+# Filter a cleaned table to a [start, end] date window. The rows are marked on
+# the whole table first (mark_record_years()), so a year the window cuts before
+# its first record keeps its sampled plot-bouts as confirmed zeros. A table that
+# already carries the mark keeps it: it came from a whole record.
+filter_window <- function(d, start_date, end_date) {
+  if (is.null(d) || !"date" %in% names(d)) return(d)
+  if (nrow(d) && !RECORD_YEAR_MARK %in% names(d)) d <- mark_record_years(d)
+  lo <- as.Date(start_date); hi <- as.Date(end_date)
+  d[!is.na(d$date) & d$date >= lo & d$date <= hi, , drop = FALSE]
+}
+
+# The plot-bouts whose outcome is confirmed: every sampled plot-bout except
+# those of a site-year with no carabid record in any plot-bout. A long
+# deployment stays (its catch is real but not comparable); the pooled views
+# that leave long deployments out read beetle_rate_plot_bouts() instead.
+beetle_confirmed_plot_bouts <- function(d) {
+  pb <- beetle_plot_bouts(d)
+  if (is.null(pb)) return(NULL)
+  pb[!pb$no_record, , drop = FALSE]
+}
+
+# The plot-bouts every rate is built on: confirmed, and not a long deployment.
+beetle_rate_plot_bouts <- function(d) {
+  pb <- beetle_confirmed_plot_bouts(d)
   if (is.null(pb)) return(NULL)
   pb[!pb$long, , drop = FALSE]
 }
 
-# Trap-nights behind every rate (long deployments left out). The trap-night
-# tile and the effort totals keep effort_trapnights(), which counts them all.
+# Trap-nights behind every pooled rate (beetle_rate_plot_bouts(): long
+# deployments and the plot-bouts of a year with no carabid record left out). The
+# trap-night tile and the effort totals keep effort_trapnights(), which counts
+# them all.
 rate_trapnights <- function(d) {
   pb <- beetle_rate_plot_bouts(d)
   if (is.null(pb) || !nrow(pb)) return(NA_real_)
@@ -300,10 +370,8 @@ beetle_site_years <- function(d) {
   elig <- beetle_effort_eligible_catches(d)
   ey <- if (!is.null(elig) && nrow(elig))
     as.integer(format(as.Date(substr(as.character(elig$collectDate), 1, 10)), "%Y")) else integer(0)
-  # Which sampled plot-bouts hold any carabid record, eligible for a rate or not.
-  ca <- beetle_catches(d)
-  pb$has_record <- .plot_bout_key(pb) %in%
-    (if (!is.null(ca) && nrow(ca)) unique(.plot_bout_key(ca)) else character(0))
+  # has_record and no_record come from beetle_plot_bouts(), the one place the
+  # no-record rule is written.
   rows <- lapply(yrs, function(y) {
     p <- pb[pb$year == y, , drop = FALSE]
     per_bout <- tapply(p$plotID, as.character(p$collectDate), function(x) length(unique(x)))
@@ -323,11 +391,11 @@ beetle_site_years <- function(d) {
                individuals = ind,
                cpn = if (tn > 0) 100 * ind / tn else NA_real_,
                record_plot_bouts = sum(p$has_record),
+               no_record = all(p$no_record),
                stringsAsFactors = FALSE)
   })
   out <- do.call(rbind, rows)
   out$max_days_per_trap[!is.finite(out$max_days_per_trap)] <- NA_real_
-  out$no_record <- out$record_plot_bouts == 0L
   out$cpn[out$no_record] <- NA_real_
   long_unavailable <- out$long_share > LONG_SHARE_UNAVAILABLE
   out$unavailable <- long_unavailable | out$no_record
@@ -408,7 +476,8 @@ clean_beetle <- function(d) {
 
 # Per-species totals for the loaded site/window, most abundant first. `cpn` is
 # catch per 100 trap-nights so sites/windows with different effort compare
-# (long deployments left out of both parts; `individuals` keeps every beetle).
+# (long deployments left out of both parts, a year with no carabid record out
+# of the trap-nights: rate_trapnights(); `individuals` keeps every beetle).
 community_table <- function(d) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
   tn <- rate_trapnights(d)
@@ -476,7 +545,8 @@ effort_trapnights <- function(d) {
 # sampled-zero site (effort rows, no carabid catch) has no community table: it
 # gets richness 0, individuals 0, no dominant species, and its years still come
 # from the effort rows. `trapnights` counts every unique effort anchor;
-# `trapnights_rate` and `cpn` leave long deployments out (eligible catch only).
+# `trapnights_rate` and `cpn` leave out long deployments (eligible catch only)
+# and the plot-bouts of a year with no carabid record (rate_trapnights()).
 # All three are checked independently by scripts/verify_bundle.R. `kept_ratio`
 # is the 2023 kept-plot ratio (kept_plot_ratio()) over `kept_plots` plots.
 site_index_row <- function(d, site, meta = NULL) {
@@ -581,6 +651,13 @@ accumulation_by_bout <- function(d, perms = 50) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
   bsrc <- if (effort_opportunity_complete(d)) beetle_effort_rows(d) else beetle_catches(d)
   if (is.null(bsrc) || !nrow(bsrc)) return(NULL)
+  # Only plot-bouts whose outcome is confirmed (beetle_confirmed_plot_bouts()),
+  # kept in the effort rows' own order so the random bout orders do not move.
+  if (effort_opportunity_complete(d)) {
+    cpb <- beetle_confirmed_plot_bouts(d)
+    bsrc <- bsrc[.plot_bout_key(bsrc) %in% (if (is.null(cpb)) character(0) else .plot_bout_key(cpb)), , drop = FALSE]
+    if (!nrow(bsrc)) return(NULL)
+  }
   bouts <- unique(paste(bsrc$plotID, bsrc$collectDate))
   K <- length(bouts)
   if (K < 2) return(NULL)
@@ -607,7 +684,8 @@ accumulation_by_bout <- function(d, perms = 50) {
 # Mean catch-per-100-trap-night by calendar month — the activity-density
 # curve. Optionally per species (top `top_n` by total abundance). Long
 # deployments are left out, so a trap open for months cannot drop its whole
-# effort into its collection month.
+# effort into its collection month, and so are the plot-bouts of a year with no
+# carabid record (beetle_rate_plot_bouts()).
 seasonality <- function(d, by_species = FALSE, top_n = 6) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
   eff <- beetle_rate_plot_bouts(d)
@@ -643,8 +721,9 @@ seasonality <- function(d, by_species = FALSE, top_n = 6) {
 # ---- phenology heatmap (species x month) ----------------------------------
 # Top species by abundance, each row a species, each column a calendar month,
 # the cell = that month's catch per 100 trap-nights (so a heavily-sampled month
-# doesn't just look busier). A month with effort but no catch of the species is
-# a real 0; a month never sampled is NA (a gap, not a zero). Reveals that each
+# doesn't just look busier). A month with effort (beetle_rate_plot_bouts()) but
+# no catch of the species is a real 0; a month never sampled is NA (a gap, not a
+# zero). Reveals that each
 # species has its OWN activity window, which a pooled curve hides.
 phenology_matrix <- function(d, top = 10) {
   if (is.null(d) || !nrow(d)) return(NULL)
@@ -676,7 +755,8 @@ phenology_matrix <- function(d, top = 10) {
 occupancy_table <- function(d, min_samples = 6) {
   if (is.null(d) || !nrow(d)) return(NULL)
   sp_d <- species_only(beetle_effort_eligible_catches(d)); if (!nrow(sp_d)) return(NULL)
-  # Long deployments leave the denominator as their catch leaves the numerator.
+  # Long deployments leave the denominator as their catch leaves the numerator,
+  # and a year with no carabid record leaves it (beetle_rate_plot_bouts()).
   opp <- if (effort_opportunity_complete(d)) beetle_rate_plot_bouts(d) else d
   if (is.null(opp) || !nrow(opp)) return(NULL)
   n_samp <- nrow(unique(opp[, c("siteID", "plotID", "collectDate"), drop = FALSE]))
@@ -823,7 +903,11 @@ annual_trend <- function(d, sy = NULL) {
     attr(out, "n_core_ex2023") <- 0L
   }
   if (has_eff) {
-    em <- rate_pb[!is.na(rate_pb$year), , drop = FALSE]
+    # The calendar pools years, so it reads the plot-bouts every pooled rate
+    # reads (beetle_rate_plot_bouts()): a year with no carabid record does not
+    # count as a year with effort or mark its months as sampled.
+    em <- beetle_rate_plot_bouts(d)
+    em <- if (is.null(em)) rate_pb[0, , drop = FALSE] else em[!is.na(em$year), , drop = FALSE]
     if (nrow(em)) {
       mt <- stats::aggregate(list(trapnights = em$trapnights),
                              list(year = em$year, mon = em$mon), sum)
@@ -1655,11 +1739,12 @@ assemble_beetles <- function(raw) {
 # columns species. Effort: each row is catch per 100 trap-nights, so a year
 # with fewer plots or bouts (2023 ran 6 plots, not 10) is not read as a change
 # in composition. Long deployments are left out and so are the site-years they
-# make unavailable. Legacy bundles with no effort rows stay on raw counts
+# make unavailable; effort comes from beetle_confirmed_plot_bouts(), so a year
+# with no carabid record has no row. Legacy bundles with no effort rows stay on raw counts
 # (attr "per_tn" says which). `min_total` is a floor on beetles caught.
 community_matrix <- function(d, min_total = 3) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
-  pb_all <- beetle_plot_bouts(d)
+  pb_all <- beetle_confirmed_plot_bouts(d)
   per_tn <- effort_opportunity_complete(d) && !is.null(pb_all) && nrow(pb_all) > 0
   d <- species_only(if (per_tn) beetle_effort_eligible_catches(d) else d)   # named species only
   d <- d[!is.na(d$scientificName) & !is.na(d$individualCount), , drop = FALSE]
@@ -1740,7 +1825,8 @@ species_site_table <- function(d) {
 # at, one site — i.e. a genuine signature of that place. Samples are plot x year.
 #
 # Effort: a sample is every sampled plot-year (zero-catch ones too, from the
-# effort rows), with long deployments left out. A uses each sample's catch per
+# effort rows), with long deployments and the plot-years of a year with no
+# carabid record left out (beetle_rate_plot_bouts()). A uses each sample's catch per
 # 100 trap-nights, so a plot visited 17 times does not outweigh one visited 4
 # times. B counts only plot-years with at least IV_MIN_BOUTS collections, since
 # a plot visited twice has little chance to show a species; a site with no such
@@ -1839,7 +1925,8 @@ shift_env <- function(env, lag = 0) {
   dd <- d[!is.na(d$ym), , drop = FALSE]
   eligible <- beetle_effort_eligible_catches(dd)
   # Same effort as every other rate: long deployments leave numerator and
-  # denominator together (eligible catch already drops their beetles).
+  # denominator together (eligible catch already drops their beetles), and a
+  # year with no carabid record leaves the denominator (beetle_rate_plot_bouts()).
   eff <- beetle_rate_plot_bouts(dd)
   if (is.null(eff) || !nrow(eff)) return(NULL)
   cap <- if (!is.null(eligible) && nrow(eligible))

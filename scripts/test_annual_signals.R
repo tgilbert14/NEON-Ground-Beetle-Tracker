@@ -1,12 +1,14 @@
 #!/usr/bin/env Rscript
 # The Atlas feed builder (scripts/build_annual_signals.R) and the app's yearly
-# series on a made-up site, so the rule for a year with no ground beetle record
-# is tested apart from the committed bundles (lead decision 2026-12-06):
+# series and pooled views on a made-up site, so the rule for a year with no
+# ground beetle record is tested apart from the committed bundles (lead
+# decisions 2026-12-06):
 #
 #   A site-year in which no sampled plot-bout holds a carabid record is not a
 #   confirmed zero. The data cannot tell traps that caught none from samples
-#   never sorted, so that year has no rate. There is no threshold: a year with
-#   one beetle in one plot-bout keeps its rate.
+#   never sorted, so that year has no rate, and its plot-bouts leave every pooled
+#   denominator (site rate, monthly rates, detection, accumulation). There is no
+#   threshold: a year with one beetle in one plot-bout keeps its rate.
 #
 # Site TEST is written as a bundle the way scripts/refresh_data.R writes one,
 # into a temporary data/sites, and read back through load_site_bundle(). Each
@@ -165,6 +167,19 @@ assert(is.na(tr$metric[tr$year == 2016L]) && !(2016L %in% attr(tr, "years_fit"))
          identical(as.integer(tc$years_no_record), 2016L) && !(2016L %in% tc$years_thin) &&
          isTRUE(abs(tr$metric[tr$year == 2017L] - 100 / 168) < 1e-9),
        "the trend leaves 2016 out as a year with no record and keeps 2017's rate")
+
+# The pooled views read the same rule (beetle_confirmed_plot_bouts()): 2016's
+# three plot-bouts leave every pooled denominator. 78 beetles over 504 of the
+# 672 trap-nights; before, over all 672 (11.607143).
+row <- site_index_row(d, "TEST")
+assert(row$trapnights == 672 && row$trapnights_rate == 504 && isTRUE(abs(row$cpn - 100 * 78 / 504) < 1e-12),
+       "the site rate is 100 x 78 / 504 = 15.476190, 2016 left out (was 100 x 78 / 672 = 11.607143)")
+assert(attr(occupancy_table(d), "n_samp") == 9L && nrow(accumulation_by_bout(d)) == 9L,
+       "detection frequency and species accumulation count 9 plot-bouts (was 12)")
+se <- seasonality(d)
+assert(identical(se$mon, 7L) && isTRUE(abs(se$cpn - 100 * 78 / 504) < 1e-12) &&
+         is.na(tr$cpn_core[tr$year == 2016L]),
+       "the July rate is 100 x 78 / 504 and 2016 has no season-standardised value (was 0)")
 
 unlink(dirname(site_dir), recursive = TRUE)
 cat("OK: annual signals give a year with no beetle record no rate, keep a year with one beetle,",

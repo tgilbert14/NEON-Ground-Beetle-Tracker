@@ -346,3 +346,43 @@ What changed for Driver use:
 Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
 stands (`HOLD` for any annual series that includes 2023, which the note now marks in
 the feed itself). No Driver artifact byte changed.
+
+## 2026-12-06 MST - pooled-rule addendum (`fix/no-record-pooled-rule` draft PR)
+
+What changed for Driver use (the lead's second decision of 2026-12-06):
+
+- **The Atlas feed does not change.** `data/annual_signals.rds` built from this branch,
+  twice, has the same bytes as the file on `main` at `dbd07ce` (md5 `593ff607...`). The
+  feed reads `beetle_site_years()` and the eligible catches, and neither moves.
+- **The app's pooled numbers follow the no-record rule.** The plot-bouts of a year with
+  no ground beetle record in any trap (DSNY and OSBS 2013) leave the site rate, the
+  species and month rates, detection frequency, species accumulation, indicator values,
+  the range map, the site table, the search index and the trend's season calendar. DSNY's
+  site rate goes from 4.67 to 5.10 per 100 trap-nights and OSBS's from 4.39 to 4.62. 36
+  of 506 indicator rows move: 20 at DSNY and OSBS, and 16 at ten other sites by 0.4 or
+  less, because specificity is a share across sites. The yearly series, the site-years
+  and the ordination do not change. `data/precomputed.rds` carries schema 4.
+
+Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
+stands. The Atlas reads the feed, which is unchanged. No Driver artifact byte changed.
+
+## 2026-12-06 MST - date-window addendum (`fix/no-record-pooled-rule`, second round)
+
+What changed for Driver use:
+
+- **The Atlas feed does not change.** The feed is built from whole site bundles, which
+  never pass through the app's date window. Built twice from this branch, it has the same
+  bytes as on `802f262` and `dbd07ce` (md5 `593ff607...`).
+- **The app's date window no longer moves the no-record rule.** A site-year is judged on
+  the site's whole loaded record and the answer is carried through the window
+  (`filter_window()`, `mark_record_years()`). Inside a window, the app's pooled numbers now
+  agree with the whole record: GUAN 2015-10-19 to 2018-09-16 rates over 18,186
+  trap-nights, not 14,000. Engineering learning for the suite: a rule that judges a group
+  of rows (a site-year) has to be decided before any row subset and carried on the rows,
+  or a subset changes the answer.
+- **The PDF report's layout (`733d26a`, 2026-12-06 18:15 MST) is app-only.** The
+  no-record clause in the method paragraph prints only where a report's rows hold such a
+  plot-bout, and the closing chart moves to page 3 only when it would reach the footer.
+  No number, feed column or bundle changes.
+
+Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.

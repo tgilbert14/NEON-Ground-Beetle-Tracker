@@ -57,6 +57,266 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-06 17:50 MST - the no-record rule reads the whole record through a date window; the PDF chart clears the footer, PR #43 / [Claude]
+
+Amended 2026-12-06 18:15 MST after the lead's second review (the window fix accepted; the
+PDF left one dated note alone on a fourth page and grew eight reports): the **PDF footer**
+bullet below is rewritten for commit `733d26a`. Amended again at 18:20 MST with the lead's
+two decisions (**Lead's decisions**, below) and the change they asked for.
+
+- **Scope:** the lead's review of PR #43, which is not merged: the no-record rule moved with
+  the date window. Same worktree and branch (`_b1206/gb-pooled2`, `fix/no-record-pooled-rule`,
+  on top of `802f262`), same rules file. The lead's answers: DSNY's partial-season line stays
+  (option a), and a made-up site with no carabid record in any year has no pooled rate
+  (accepted, it follows from the rule). Four commits before this entry: the window rule
+  (`R/helpers.R`, `global.R`, `scripts/test_helpers.R`, `docs/SCIENCE-CONTRACT.md`,
+  `manifest.json`); the PDF footer (`R/report_pdf.R`, `manifest.json`); the README climate
+  cell and the 2023 sentence the copy scan flagged (`README.md`); the no-record listing line
+  (`scripts/verify_bundle.R`); then this entry with a `docs/DRIVER-KNOWLEDGE-PACKAGE.md`
+  addendum, decision NONE (`ec9c23b`). Second review: `733d26a` (`R/report_pdf.R`,
+  `manifest.json`) and this amendment. Data files, workflows, the release (RELEASE-2026,
+  <https://doi.org/10.48443/q9ne-6b77>) and the Driver artifacts are unchanged. No NEON
+  request, no token. R 4.5.2 on this Mac.
+- **The defect, reproduced:** `load_site()` (`server.R`) cuts the rows to the window before
+  any pooled helper runs, so `beetle_plot_bouts()` judged each site-year on the window's rows
+  only. GUAN 2015-10-19 to 2018-09-16: 100 of 360 plot-bouts flagged, 14,000 trap-nights in
+  the rate against 18,186. A property check over 648 windows at all 47 sites (each year cut
+  before its first record, after its last, a lone no-record year, random windows): `802f262`
+  differs from the whole record's flags in 47 windows at 14 sites, this branch in none.
+- **The fix:** `filter_window()` (moved from `global.R` to `R/helpers.R`) marks every row
+  with its site-year's answer on the whole table it is given (`mark_record_years()`, column
+  `year_has_record`) and then cuts. `beetle_plot_bouts()` keeps the mark wherever a row
+  carries it and reads its own plot-bouts where none does. The rule is still written once.
+- **Row subsets that feed the pooled helpers (grep of `server.R`, `R/report_pdf.R`,
+  `R/climate.R`, `global.R`, `R/helpers.R`):** every server output and the PDF read
+  `rv$data`, the marked window. Subsets inside the helpers (`beetle_effort_rows()`,
+  `dd <- d[!is.na(d$ym), ]` in `.beetle_cpn_series()`, the species and sample cuts in
+  `community_matrix()` and `indicator_species()`) keep every column, the mark included.
+  The compare site (`compareData()`) and the precompute read whole bundles with no mark. The
+  empty-window fallback (`d <- d0`) is the whole bundle. The exports (data zip, flag and
+  records CSVs) name their columns and leave the mark out. One path is not
+  covered: a site with no bundle under `LIVE_FETCH` fetches only the window, so the whole
+  record is not there to read; all 47 sites are bundled and the manifest leaves
+  `neonUtilities` out: the deployed app never takes that path.
+- **Byte identity with `802f262`:** the Atlas feed built twice (md5
+  `593ff6078ba8a03e9335fac5d2c0b9c0`) and the search index rebuilt (md5
+  `6c649b3ae9d516d198b763c9c2e0579b`) are `cmp`-identical to `802f262`'s; the precompute
+  rebuilt on this Mac, with the committed Linux-built ordination and site-years put back as
+  on `802f262`, is `cmp`-identical (md5 `50a0af7b1828eaa38769ee1422b9ad53`). No data file
+  is changed in the branch.
+- **Tests that fail on `802f262`** (this branch's `scripts/test_helpers.R` in an archive of
+  `802f262`, with `802f262`'s `filter_window()` from its `global.R` and `assert()` rewritten
+  to collect failures): 5 of the 9 new assertions fail there (the window ending before 2019's
+  first record keeps 168 trap-nights; May reads a real 0; the window after the last record
+  keeps 84; a window of a window keeps 84; GUAN's 360 plot-bouts, none flagged, 18,186). The
+  other 4 (whole table, a year with no record in any window, a plain subset judged on its own
+  rows, DSNY 2013) pass on both, as guards. The test suite already reads site bundles, so
+  GUAN is the real case.
+- **The PDF in a window:** GUAN 2015-10-19 to 2018-09-16 on `802f262` reads "19,306
+  trap-nights (14,000 in the rates)", *Apenes iviei* 0.04 per 100 trap-nights, detected 2%,
+  a monthly chart from May and a driver line over 12 months; on this branch "(18,186 in the
+  rates)", 0.03, 1.4%, the chart from April (0, the 2018 bouts before its first record) and
+  18 months.
+- **DSNY windows** (both commits alike; nothing errors): 2013-01-01 to 2013-12-31 holds 68
+  sampled plot-bouts and no beetle. The site band and its tiles do not render (see Seen,
+  not changed). Overview shows "No community data", "Not enough sampled plot×bout
+  opportunities" for detection, no Meet the beetles cards and one QC flag (one long
+  deployment); Seasonality shows "No seasonal data" and "try a wider date window via change
+  site"; the verdict lines are empty. Its PDF: 0 species, 0 individuals, 3,766
+  trap-nights, "Not enough data for this window" in place of each chart, "Fewer than two
+  years in this window - no trend", and page 3's effort table with 2013 marked no rate.
+  2013-08-01 to 2014-12-31: 324 individuals, 18 species, 140 plot-bouts and 8,135
+  trap-nights, of which 4,901 (2014's, long deployments out) are in the rates; the 39
+  plot-bouts of 2013 stay out, as in the whole record. *Pasimachus sublaevis* 81
+  individuals at 1.51 per 100 trap-nights; months Apr to Sep; every bar, card and month
+  matches the recount.
+- **Browser** (Playwright Chromium; `802f262` and this branch side by side from local
+  copies, `GBT_LIVE=0`, NEON hosts blocked; each window set in the picker panel's date
+  input through its Shiny binding, then Explore this site pressed): GUAN 2015-10-19 to
+  2018-09-16, SRER 2017-06-01 to 2019-06-30 and the two DSNY windows at 390 and 1440 px, 16
+  sessions, 0 console errors, no R error on any tab, no element wider than the viewport.
+  The app has no site-rate tile. Read instead: the trap-nights tile, the overview line,
+  every community bar (individuals and rate label), the Meet the beetles cards and every
+  point of the monthly chart, against a recount in base R from the bundle with no app code
+  (the whole-record rule for this branch, the window-only rule for `802f262`). GUAN here:
+  trap-nights tile 19,306; *Apenes iviei* 5 individuals at 0.03 per 100 trap-nights in its
+  bar, the overview line and its card; months Apr 0, May 0.024, Jun to Aug 0.065, Sep
+  0.038, Oct 0.089, Nov 0.179. `802f262` shows the window-only numbers: 0.04, no April, Jun
+  to Aug 0.089, Sep 0.045. SRER: 12 bars at 390 px and 25 at 1440, 6 cards and 8 months
+  match on both commits; no SRER year has a zero-catch bout before its first record or
+  after its last, and the two rules agree there.
+- **PDF footer** (`733d26a`, replacing `f2cb1ff`'s rule): `dbd07ce` held the closing chart
+  at a 1.6 in floor, so a full page 2 pushed it over the footer at CLBJ, DSNY, OAES and
+  OSBS. `f2cb1ff` moved every chart with less than 1.6 in of room, and with the method
+  line printed at every site that was 42 charts and 8 reports grown to 4 pages (DELA's page
+  4 held one dated note). Now: (1) the no-record clause prints only when the report's own
+  rows hold a no-record plot-bout (`beetle_plot_bouts(d)$no_record`); every other report
+  prints `dbd07ce`'s sentence. Full coverage: DSNY, OSBS and YELL print it. Windows (the
+  app's path, `filter_window()` on the whole record): DSNY 2013-08-01 to 2014-12-31 and
+  OSBS 2013 to 2014 print it; SRER 2017-06-01 to 2019-06-30, DSNY 2015 to 2019, YELL 2014
+  to 2021, GUAN and CLBJ windows do not. (2) The chart stays on page 2 at `dbd07ce`'s height
+  unless a 1.6 in chart would reach the footer's first line (`footer_height()`); then it
+  moves to the top of page 3 and takes the room the effort table and dated notes leave
+  there (`sampling_block_top_max()`, the composer's own break rules), from 1.6 to 2.9 in;
+  when they do not fit beside a 1.6 in chart, the report runs onto a fourth page anyway and
+  the chart takes its full 2.9 in.
+  Counted over all 47 sites at full coverage against `dbd07ce` (layout log, then
+  `pdftotext` and `pdftoppm` page by page, `cmp`): 0 charts over the footer; 42 reports
+  identical to `dbd07ce` on every page in text and pixels; 4 charts on page 3, each at 2.9
+  in (CLBJ, DSNY, OAES, OSBS); YELL keeps its chart on page 2, at 1.6 in
+  because of its clause line, and its pages 1 and 3 are identical; page counts equal
+  `dbd07ce`'s except DSNY and OSBS, 4 pages, because page 3 next to a 1.6 in chart is short
+  of room for their 11-row tables and 10 and 9 dated notes by 1.04 and 0.65 in. Pages whose
+  content is under 1 in tall (`pdftotext -bbox`): none; DSNY page 4 holds 2.41 in (six
+  notes) and OSBS page 4 2.02 in (five). Looked at with `pdftoppm`: DSNY, OSBS, YELL, DELA
+  and SRER, and DSNY and OSBS pages 3 and 4 again with the full chart, footers clear on
+  every page. The demo bundle and an empty window (DSNY 2013) render without error.
+- **Lead's decisions (18:20 MST):** (a) keep the move rule above; (b) give a moved chart its
+  full 2.9 in when the report grows a page anyway (done in `012de7e`). The
+  evidence behind them: (a) 4 charts on page 3, not 5. YELL with its clause line has 1.570
+  in of room, where 14 sites (ABBY, DELA, HARV, JERC, JORN, LAJA, MOAB, NOGP, ORNL, SJER,
+  STEI, TALL, UKFS, UNDE) already sat on `dbd07ce`, their 1.6 in charts 0.06 in clear of
+  the footer. Moving every chart with under 1.6 in of room (the rule in `f2cb1ff`) moves
+  those 15 too: 19 charts on page 3, 28 reports drawn as on `dbd07ce`, DSNY and OSBS still
+  4 pages (measured). (b) With a 1.6 in chart, OSBS page 4 held two 2023 notes, 0.68 in.
+- **README:** the climate row's "How it is computed" cell names growing-season rain (Apr to
+  Sep) at the sites that state no driver for ground beetles, and monsoon rain only at the
+  monsoon-desert sites, JORN and SRER, where it is the stated driver (checked against
+  `data/driver_priors.csv` and `R/climate.R`). The 2023 sentence the copy scan flagged is
+  split in two; the scan's other README findings (lines 70 and 113) are older and untouched.
+- **`scripts/verify_bundle.R`** prints one line and does not fail on it: "site-years with
+  no ground beetle record in any trap: 3 (DSNY 2013, OSBS 2013, YELL 2022); listed, not a
+  failure".
+- **Commands:** `Rscript --vanilla scripts/test_helpers.R`, `scripts/verify_bundle.R`,
+  the scratch window property check, the overlap count on three trees, `node ci/manifest.mjs
+  fix`, `BOOT_PORT=7791 bash ci/local.sh`. Second review: a scratch layout log over all 47
+  sites on `dbd07ce`, this branch and the `f2cb1ff` rule; `pdftotext`, `pdftotext -bbox` and
+  `pdftoppm -r 50` page by page with `cmp`; windowed reports through `filter_window()`.
+- **Local:** `NODE_PATH="$(npm root -g)" BOOT_PORT=7791 bash ci/local.sh` passed on the four
+  commits (2 min 52 s): boot ok, phone ok (SRER, then HARV through the picker at 390 px, the
+  band named HARV 2,373 ms after Explore), manifest 118 files match. Again on `733d26a`
+  (48 s): boot ok, phone ok (HARV 623 ms), manifest 118 files match. Again on `012de7e`
+  (48 s): boot ok, phone ok (HARV 616 ms), manifest 118 files match.
+- **Seen, not changed:** in a window with no species-level catch (DSNY 2013) the PDF's
+  diversity line ends "q0 = - species ... - a single-species catch" (`R/report_pdf.R`, the
+  `even_word` line), on `802f262` and here alike. A fix: say "no species-level catch" when
+  q0 is 0. In the GUAN window the long-deployment flag reads "stayed open 28 to 28 days on
+  average" (`R/helpers.R`, the `sprintf` in the long-deployment flag); a fix: print one
+  number when the two round to the same value. And in a window that holds no carabid record
+  at all (DSNY 2013) the site band and its tiles do not render (`server.R`, `heroStats`
+  returns NULL when `community_table()` is NULL), so "change site", the PDF and the data
+  links are not on the page, while the monthly chart says "try a wider date window via
+  change site". Same on `802f262` and `dbd07ce`, and any window holding only zero-catch
+  bouts reaches it. A fix: draw the band
+  and the tiles whenever a site is loaded, with 0 individuals and the window's trap-nights.
+  In the 2013 to 2014 window, at 1440 px, the bar for *Stenocrepis mexicana*, whose one
+  record there is in a long deployment, reads "NA /100TN" (`server.R`, `commBar` label);
+  a fix: print "no rate" when the rate is missing.
+- **Not verified:** the deployed app, WebKit and Firefox, a real phone, the live-fetch path.
+- **Next action:** the lead merges PR #43 or asks for a change. The four seen-not-changed
+  items go to the next pull request in this repo (the lead's call), with one more seen in
+  the second review: at 1.6 in the closing
+  chart's y-axis title runs into its subtitle (DELA and YELL page 2; the same on DELA's
+  `dbd07ce` page 2).
+
+## 2026-12-06 16:50 MST - pooled numbers leave out a year with no beetle record (DSNY and OSBS 2013), draft PR / [Claude]
+
+- **Scope:** the lead's step 2, decision 1 as option A: branch `fix/no-record-pooled-rule`
+  from `main` @ `dbd07ce` (PR #42 merged) in its own worktree, under
+  `neon-polish-2026-12/BATCH-2026-12-06-RULES.md` and `GB-FOLLOWUP-BRIEF.md`. The rule
+  lives in one place, `beetle_plot_bouts()` (`has_record`, `no_record`).
+  `beetle_confirmed_plot_bouts()` leaves out the plot-bouts of a site-year with no carabid
+  record, `beetle_rate_plot_bouts()` reads it and also leaves out long deployments, and
+  every pooled view and the trend's season calendar read one of the two;
+  `beetle_site_years()` reads the same columns. Changed: `R/helpers.R`, `R/report_pdf.R`
+  (the method line), `server.R` (the export README and an About line), `global.R`
+  (`PRECOMP_SCHEMA` 4), `data/precomputed.rds` (site index, species-by-site table and
+  indicators rebuilt; the ordination and site-years kept from the committed Linux-built
+  file), `data/search_index.rds`, `scripts/build_search_index.R` (comments),
+  `scripts/verify_bundle.R`, `scripts/test_helpers.R`, `scripts/test_annual_signals.R`,
+  `docs/SCIENCE-CONTRACT.md`, `docs/DATA-TAKEAWAYS.md`, `README.md`,
+  `docs/DRIVER-KNOWLEDGE-PACKAGE.md` (addendum, decision NONE), `manifest.json`. Site
+  bundles, the release (RELEASE-2026, <https://doi.org/10.48443/q9ne-6b77>) and the
+  workflows are unchanged. No NEON request, no token.
+- **Commands:** `Rscript --vanilla scripts/precompute.R`, then the committed ordination and
+  site-years put back (a scratch splice that stops if either moved; the Mac build differs
+  from them by at most 2.8e-15); `Rscript --vanilla scripts/build_search_index.R`;
+  `GBT_ANNUAL_SIGNALS_OUT=<tmp> Rscript --vanilla scripts/build_annual_signals.R` three
+  times; `scripts/check_index_drift.R`, `scripts/test_helpers.R`,
+  `scripts/test_annual_signals.R`, `scripts/verify_bundle.R`; `node ci/manifest.mjs fix`;
+  `BOOT_PORT=7791 bash ci/local.sh`.
+- **The Atlas feed does not move:** each of the three builds is byte-identical to the file
+  on `dbd07ce` (`cmp` clean, md5 `593ff6078ba8a03e9335fac5d2c0b9c0`). The site-years are
+  identical at all 47 sites.
+- **Before and after** (`dbd07ce`, then this branch):
+  - DSNY: site rate 4.67 to 5.10 per 100 trap-nights (43,405 to 39,751 trap-nights in the
+    rate; the trap-night tile stays 48,721). *Pasimachus sublaevis* 2.04 to 2.23 per 100
+    trap-nights, detected in 34.7% to 37.4% of 923 to 856 plot-bouts. Monthly rates Jul
+    4.07 to 4.88, Aug 4.54 to 5.46, Sep 7.54 to 9.47; Mar to Jun and Oct unchanged.
+    Accumulation over 964 to 896 plot-bouts (37 species either way). Season calendar: core
+    months Jun to Sep become May to Sep, 2021 (no May bout) becomes a partial season, and the
+    season check reads p = 0.28, was 0.17. Monthly driver scan: r +0.40 either way,
+    permutation p 0.70 to 0.82.
+  - OSBS: 4.39 to 4.62 (49,592 to 47,086; tile 52,928). *Pasimachus strenuus* 1.56 to
+    1.64. Detection over 1,044 to 995 plot-bouts. Jul 4.73 to 5.32, Aug 4.16 to 4.69, Sep
+    4.43 to 4.81. Accumulation over 1,064 to 1,015 (58 species). The season calendar
+    (Apr to Sep) and the trend paragraph do not change. Driver scan permutation p 0.34 to
+    0.41.
+  - YELL: accumulation over 224 to 214 plot-bouts (its 2022 has no record and all 10 of its
+    plot-bouts were long, so already out of every rate). Nothing else at YELL moves.
+  - Indicators: 36 of 506 rows move, 20 at DSNY and OSBS and 16 at ten other sites by 0.4
+    or less; *Oxycrepis crenata* moves from TALL to OSBS (3.6 at both). The largest move is
+    *Pasimachus sublaevis* at DSNY, 66.2 to 74.5 (fidelity 77% to 86%). On the national
+    table's first page it takes row 12 from *Anisodactylus rusticus* (STER, 70.6), the one
+    change SRER shows.
+  - Site table: DSNY 4.67 to 5.10, OSBS 4.39 to 4.62; the other 45 rows unchanged (read from
+    the rendered table).
+  - Search index: trap-nights on the 118 DSNY and OSBS taxon rows and activity-density on 25
+    of them; 4 rows re-sort within *Carabidae sp.* and *Dicaelus elongatus*, where a DSNY or
+    OSBS row now outranks an ORNL or SOAP row. No other value changes.
+  - Unchanged: the trap-night totals, the yearly series, every trend verdict but DSNY's
+    season-check p, the site-years, the ordination (377 points) and the feed.
+- **For the lead, against the acceptance line:** DSNY's verdict keeps its words ("... but it
+  does not hold up when years with a partial season and 2023 are left out (p = 0.28)"), and
+  the paragraph under it gains the app's usual line for a partial year, "Years with a
+  partial season (here: 2021) are left out of the season check."; the 2021 hover gains
+  "Partial season: left out of the season check", and the PDF's trend paragraph gains the
+  same line. It follows from 2021's partial status. Left in; options in the pull request.
+- **A test changed meaning:** the made-up site in `scripts/test_helpers.R` that was sampled
+  and caught nothing kept "a real zero catch rate". With no carabid record in any year it
+  now keeps its trap-nights and has no rate, as the contract says.
+- **Checks that fail on the old code** (this branch's test files and `verify_bundle.R` run
+  in an archive of `dbd07ce`, with `assert()` rewritten to collect every failure):
+  `scripts/test_helpers.R`, 20 assertions (the pooled block at DSNY, OSBS and YELL, the
+  season check, fidelity, the range map, the made-up site's missing rate);
+  `scripts/test_annual_signals.R`, 3 (the made-up site's pooled rate 100 x 78 / 504,
+  detection and accumulation over 9 plot-bouts, the July rate and 2016's
+  season-standardised value); `scripts/verify_bundle.R` on `dbd07ce`'s indexes, 6 problems
+  (DSNY and OSBS `trapnights_rate` and `cpn`, the species-by-site and search-index
+  trap-nights); and this branch's `verify_bundle.R` with `dbd07ce`'s oracle function stops
+  on the fixture ("the pooled rate must leave out a year with no carabid record (100 x 76 /
+  336, not / 504)").
+- **Browser** (Playwright Chromium; `dbd07ce` and this branch side by side from local
+  copies, `GBT_LIVE=0`, NEON hosts blocked): DSNY, OSBS, SRER and YELL at 390 and 1440 px,
+  16 sessions, 0 console errors, no 0-width widget, no element wider than the viewport.
+  What changed matches the indexes: at DSNY and OSBS the overview line, community bars,
+  detection, accumulation, the driver-scan header, the monthly chart and heatmap and the
+  indicator page, and at DSNY the trend paragraph and a hollow 2021; at SRER the indicator
+  page only; at YELL the accumulation curve and the indicator page. Downloads at 1440 px:
+  the CSV zip changes only in `README.txt` (its time stamp and 4 method lines); the PDF
+  changes as the app does, and its method paragraph gains a line at every site, which
+  shortens the closing chart by that line.
+- **Seen, not changed:** on page 2 of the PDF the closing chart covers the provenance footer
+  when the page is full, both lines at DSNY and the first at OSBS, on `dbd07ce` and on this
+  branch alike (`R/report_pdf.R`, `season_h` has a 1.6 in floor and the footer is drawn
+  before the chart). A fix: reserve the footer's height in `season_h` and move the chart to
+  page 3 when less than 1.6 in is left.
+- **Local:** `BOOT_PORT=7791 bash ci/local.sh` passed with the phone session.
+- **Not verified:** the deployed app (Connect publishes on merge), WebKit and Firefox, a
+  real phone.
+- **Next action:** the lead rules on DSNY's partial-season line and merges, or asks for a
+  change. The compare picker waits for its own change.
+
 ## 2026-12-06 15:50 MST - the 2018 trap cut named in the Atlas feed too, PR #42 / [Claude]
 
 - **Scope:** the lead's step 1 on `fix/no-record-pooled` after `f801830`: the feed names

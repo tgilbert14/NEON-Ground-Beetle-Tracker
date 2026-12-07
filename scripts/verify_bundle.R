@@ -40,9 +40,15 @@ if (length(extra_sites)) {
 #                 (siteID, plotID, collectDate)
 #   long        = an anchor whose trapnights / traps_sampled is above 21 days
 #                 (the traps stayed out far longer than a two-week bout)
-#   trapnights_rate = trapnights over anchors that are not long
+#   confirmed   = an anchor in a site-year where at least one anchor, long ones
+#                 included, holds a catch row (the pooled rule: a year with no
+#                 carabid record is not a confirmed zero, so it leaves every
+#                 pooled denominator)
+#   trapnights_rate = trapnights over anchors that are confirmed and not long
+#                 (NA when there are none)
 #   cpn         = 100 x (sum of individualCount over catch rows whose plot-bout
-#                 has a valid effort anchor that is not long) / trapnights_rate
+#                 has a valid effort anchor that is confirmed and not long) /
+#                 trapnights_rate
 # and by year (oracle_years): the same rate, the long share of trap-nights, the
 # year with no rate (long share above 0.5, or no sampled plot-bout, long ones
 # included, holding a catch row: the data cannot tell traps that caught none from
@@ -92,10 +98,13 @@ oracle_metrics <- function(b) {
   eff_key <- eff_key[!duplicated(eff_key)]
   long <- is.finite(eff$traps_sampled) & eff$traps_sampled > 0 &
     eff$trapnights / eff$traps_sampled > ORACLE_LONG_DAYS
-  tn <- if (nrow(eff)) sum(eff$trapnights) else NA_real_
-  tn_rate <- if (nrow(eff)) sum(eff$trapnights[!long]) else NA_real_
   catch_key <- paste(catch$siteID, catch$plotID, as.character(catch$collectDate), sep = "|")
-  matched <- sum(catch$individualCount[catch_key %in% eff_key[!long]])
+  eff_sy <- paste(eff$siteID, format(as.Date(eff$collectDate), "%Y"))
+  confirmed <- eff_sy %in% eff_sy[eff_key %in% catch_key]
+  pooled <- !long & confirmed
+  tn <- if (nrow(eff)) sum(eff$trapnights) else NA_real_
+  tn_rate <- if (any(pooled)) sum(eff$trapnights[pooled]) else NA_real_
+  matched <- sum(catch$individualCount[catch_key %in% eff_key[pooled]])
   c(individuals = sum(catch$individualCount),
     richness = length(sp_keys) + length(kept),
     years = length(unique(format(as.Date(eff_dates), "%Y"))),
@@ -187,6 +196,11 @@ local({
     is.na(fy$cpn[1]) && isTRUE(abs(fy$cpn[2] - 100 / 168) < 1e-12) &&
     isTRUE(abs(fy$cpn[3] - 7500 / 168) < 1e-12) && identical(fy$thin, c(TRUE, FALSE, FALSE))
   if (!ok) note("oracle fixture: a year with no carabid record must have no rate, and a year with one beetle must keep 100 x 1 / 168")
+  # Pooled over the record, 2016's three plot-bouts leave the rate: 76 beetles
+  # over 336 of the 504 trap-nights, not over all 504.
+  fm <- oracle_metrics(rbind(anchors, catches))
+  if (!isTRUE(fm[["trapnights"]] == 504 && fm[["trapnights_rate"]] == 336 && abs(fm[["cpn"]] - 7600 / 336) < 1e-12))
+    note("oracle fixture: the pooled rate must leave out a year with no carabid record (100 x 76 / 336, not / 504)")
 })
 oracle <- list()
 oracle_y <- list()
@@ -271,6 +285,12 @@ if (length(oracle)) {
   cat(sprintf("long deployments: %d of %d plot-bouts (%.2f%%); site-years with no rate: %d of %d (%s)\n",
               n_long, n_pb, 100 * n_long / max(1, n_pb), n_unav, n_sy,
               if (n_unav) paste(sort(paste(oy$siteID[oy$unavailable], oy$year[oy$unavailable])), collapse = ", ") else "none"))
+  # A list to read at each refresh, not a check: a new site-year here means
+  # NEON published sampled traps with no carabid record in any of them, and
+  # that year leaves every rate and every pooled number.
+  norec <- if (is.null(oy)) character(0) else sort(paste(oy$siteID[oy$no_record], oy$year[oy$no_record]))
+  cat(sprintf("site-years with no ground beetle record in any trap: %d (%s); listed, not a failure\n",
+              length(norec), if (length(norec)) paste(norec, collapse = ", ") else "none"))
 }
 
 precomputed <- tryCatch(readRDS("data/precomputed.rds"), error = function(e) e)
@@ -439,6 +459,28 @@ if (inherits(search, "error") || !is.list(search) ||
 if (!inherits(search, "error") && is.list(search) &&
     !identical(search$built, NA_character_))
   note("data/search_index.rds embeds an unreviewed or nondeterministic build time")
+
+# The range map (precomputed species_sites) and the search index divide by the
+# same pooled trap-nights as the site rate: the trapnights_rate recounted above.
+if (length(oracle)) {
+  pooled_tn <- vapply(oracle, function(o) unname(o[["trapnights_rate"]]), numeric(1))
+  # An absent table is reported above; here only a table that is present.
+  pooled_bad <- function(tab) {
+    if (!is.data.frame(tab) || !nrow(tab) || !all(c("siteID", "trapnights") %in% names(tab))) return(character(0))
+    s <- as.character(tab$siteID); have <- suppressWarnings(as.numeric(tab$trapnights))
+    want <- unname(pooled_tn[s])
+    bad <- is.na(want) != is.na(have) | (!is.na(want) & !is.na(have) & abs(have - want) > 1e-9)
+    sort(unique(s[bad]))
+  }
+  tabs <- list(species_sites = if (!inherits(precomputed, "error") && is.list(precomputed)) precomputed$species_sites,
+               search_taxa = if (!inherits(search, "error") && is.list(search)) search$taxa)
+  for (nm in names(tabs)) {
+    bad <- pooled_bad(tabs[[nm]])
+    if (length(bad)) note(sprintf("oracle: %s trap-nights differ from the pooled recount at [%s]", nm, paste(bad, collapse = ",")))
+  }
+  cat(sprintf("oracle: pooled trap-nights of species_sites and the search index checked against %d site recount(s)\n",
+              length(pooled_tn)))
+}
 
 R_PLATFORM <- "4.5.2"
 RSPM <- "https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15"
