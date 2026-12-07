@@ -178,13 +178,22 @@ new_page <- function(page_i, title, footer_full = FALSE) {
               just = c("right", "top"), gp = gpar(fontsize = 8.5, col = PG$muted))
     grid.lines(x = unit(c(0, 1), "npc"), y = gy(0.24), gp = gpar(col = PG$line, lwd = 1))
   }
-  ftxt <- if (footer_full)
-    paste(FOOT, "Hill numbers (Jost 2006); rarefaction (Hurlbert 1971); accumulation",
-          "(Gotelli & Colwell 2001). Richness counts species-level IDs only; abundance keeps all taxa.") else FOOT
-  fl <- wrap_to_width(ascii(ftxt), 7, PG$cw)
+  fl <- footer_lines(footer_full)
   for (k in seq_along(fl))
     grid.text(fl[k], x = unit(0, "npc"), y = unit((length(fl) - k) * 0.12 + 0.04, "in"),
               just = c("left", "bottom"), gp = gpar(fontsize = 7, col = PG$muted))
+}
+footer_lines <- function(footer_full = FALSE) {
+  ftxt <- if (footer_full)
+    paste(FOOT, "Hill numbers (Jost 2006); rarefaction (Hurlbert 1971); accumulation",
+          "(Gotelli & Colwell 2001). Richness counts species-level IDs only; abundance keeps all taxa.") else FOOT
+  wrap_to_width(ascii(ftxt), 7, PG$cw)
+}
+# Inches to keep clear above the content bottom for the footer new_page() draws:
+# its lines sit 0.12 in apart from 0.04 in up, in 7 pt type, plus a 0.09 in gap.
+# Never less than the 0.35 in the closing chart has always left.
+footer_reserve <- function(footer_full = FALSE) {
+  max(0.35, (length(footer_lines(footer_full)) - 1) * 0.12 + 0.04 + 7 / 72 + 0.09)
 }
 embed_chart <- function(p, yTop, height_in) {
   vp <- viewport(x = unit(0, "npc"), y = gy(yTop), width = unit(PG$cw, "in"),
@@ -355,10 +364,14 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL, si
         top$label, top$r, top$lag, top$n, ptxt), y, 9.5, PG$muted)
     }
   }
-  # fit the closing chart to the room left above the footer (long species lists
-  # plus the trend and driver notes previously pushed it past the page bottom)
-  season_h <- max(1.6, min(2.9, PG$ch - 0.35 - y))
-  y <- embed_chart(chart_season(d), y, height_in = season_h)
+  # The closing chart takes the room left above the footer, at most 2.9 in. With
+  # less than 1.6 in left (a long species list plus the trend and driver notes),
+  # it moves to the top of page 3 at full height, above the effort table. It
+  # never covers the footer.
+  room <- PG$ch - footer_reserve() - y
+  chart_moved <- room < 1.6
+  if (chart_moved) { new_page(3, label); y <- 0.5 }
+  y <- embed_chart(chart_season(d), y, height_in = if (chart_moved) 2.9 else min(2.9, room))
 
   # ---------- PAGE 3: how this site was sampled ----------
   # The printed twin of the app's "How this site was sampled" view: effort by
@@ -366,7 +379,7 @@ render_beetle_report <- function(file, d, label, is_demo = FALSE, env = NULL, si
   eb <- if (exists("effort_by_year")) effort_by_year(sy, site) else NULL
   tab <- if (!is.null(eb)) effort_table_display(eb, times = "x") else NULL
   if (!is.null(tab) && nrow(tab)) {
-    new_page(3, label); y <- 0.5
+    if (!chart_moved) { new_page(3, label); y <- 0.5 }
     y <- draw_h4("How this site was sampled", y)
     rh <- function() { new_page(3, label); 0.5 }
     rows <- lapply(seq_len(nrow(tab)), function(i) as.character(unlist(tab[i, ])))
