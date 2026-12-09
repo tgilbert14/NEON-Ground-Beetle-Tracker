@@ -1318,8 +1318,11 @@ function(input, output, session) {
     pnote <- trend_partial_note(tc)
     if (!is.null(pnote)) body <- paste0(body, " ", pnote)
     body <- paste0(body, thin_tail)
+    # climate_nbsp() (R/climate.R) keeps "p = 0.028" on one line of a phone.
+    # It goes here, where the sentence becomes HTML: fmt_p() and
+    # trend_fail_clause() stay plain text for the PDF and the tests.
     div(class = paste("trend-verdict", paste0("trend-", dir)), bs_icon(icon), span(class = "verdict-text",
-      HTML(paste0(body, raw_txt))))
+      HTML(climate_nbsp(paste0(body, raw_txt)))))
   })
 
   output$trendPlot <- renderPlotly({
@@ -1549,8 +1552,8 @@ function(input, output, session) {
         tags$span(class = "ec-meta", bs_icon("calendar3"), HTML(sprintf("<b>%d</b> months matched", top$n))),
         tags$span(class = "ec-meta-dot"),
         tags$span(class = "ec-meta", bs_icon("search"),
-          HTML(sprintf("best of <b>%d</b> driver\U00D7lag%s", n_search,
-            if (!is.null(ptxt)) paste0(" \U00B7 ", ptxt) else ""))),
+          HTML(climate_nbsp(sprintf("best of <b>%d</b> driver\U00D7lag%s", n_search,
+            if (!is.null(ptxt)) paste0(" \U00B7 ", ptxt) else "")))),
         tags$span(class = paste("ec-meta ec-dir", if (pos) "ec-sgn-pos" else "ec-sgn-neg"),
           HTML(sprintf("higher \U2192 <b>%s</b> beetles", dir)))))
   })
@@ -1576,18 +1579,20 @@ function(input, output, session) {
     st <- if (!is.null(site_code) && !is.null(CLIM)) climate_setting(CLIM, site_code) else NULL
     water <- !is.null(st) && st$setting %in% c("monsoon_desert", "cold_desert", "mediterranean")
 
+    # climate_nbsp() keeps "r = +0.45" and "p = 0.59" on one line of the
+    # popover, which is 276 px wide on a phone.
     luck <- if (!p_ok)
       tagList(tags$b("Too few years to run the luck check."),
-        sprintf(" The match (r = %s on %s) is the best of %d driver-and-lag combinations over only %d months, too short to shuffle-test. With a search this wide and a series this short, the strongest line-up is very likely chance, so treat it as a lead, not a result.",
-          rtxt, drv, nser, nmo))
+        climate_nbsp(sprintf(" The match (r = %s on %s) is the best of %d driver-and-lag combinations over only %d months, too short to shuffle-test. With a search this wide and a series this short, the strongest line-up is very likely chance, so treat it as a lead, not a result.",
+          rtxt, drv, nser, nmo)))
     else if (not_sig)
       tagList(tags$b("The luck check did not pass."),
-        sprintf(" The match (r = %s on %s) is the best of %d driver-and-lag combinations over just %d overlapping months. When you look %d times, your best look is usually large by chance. The shuffle test agrees: random reshuffles beat this match about %d times in 100 (p = %.2f). So this is most likely noise, which is why we label it Apparent, not real.",
-          rtxt, drv, nser, nmo, nser, pct, pv$p))
+        climate_nbsp(sprintf(" The match (r = %s on %s) is the best of %d driver-and-lag combinations over just %d overlapping months. When you look %d times, your best look is usually large by chance. The shuffle test agrees: random reshuffles beat this match about %d times in 100 (p = %.2f). So this is most likely noise, which is why we label it Apparent, not real.",
+          rtxt, drv, nser, nmo, nser, pct, pv$p)))
     else
       tagList(tags$b("It cleared the luck check, but stay cautious."),
-        sprintf(" The match (r = %s on %s) beat the shuffle test (p = %.2f), uncommon for the best of %d driver-and-lag combinations. Over only %d months, even a real-looking link can ride on a couple of big years, so treat it as a lead to confirm, not a settled driver.",
-          rtxt, drv, pv$p, nser, nmo))
+        climate_nbsp(sprintf(" The match (r = %s on %s) beat the shuffle test (p = %.2f), uncommon for the best of %d driver-and-lag combinations. Over only %d months, even a real-looking link can ride on a couple of big years, so treat it as a lead to confirm, not a settled driver.",
+          rtxt, drv, pv$p, nser, nmo)))
 
     lagp <- if (lag >= 3)
       tagList(tags$b(sprintf("A %d-month lag does not fit beetle biology.", lag)),
