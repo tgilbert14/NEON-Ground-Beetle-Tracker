@@ -335,7 +335,7 @@ BUNDLE_RELEASE <- tryCatch(readRDS(file.path("data", "release.rds")), error = fu
 # step can change them).
 DDL_DIGEST_FILES <- c("global.R", "ui.R", "server.R", "R/helpers.R", "R/map_picker.R",
                       "R/report_pdf.R", "R/sampling_notes.R", "R/climate.R", "R/site_metadata.R",
-                      "www/styles.css", "www/pincards.js", "data/precomputed.rds",
+                      "www/styles.css", "www/pincards.js", "www/dialog-focus.js", "data/precomputed.rds",
                       "data/search_index.rds", "data/release.rds",
                       "data/climate.rds", "data/driver_priors.csv",
                       file.path("data/env", sort(list.files("data/env", pattern = "[.]rds$"),
@@ -369,6 +369,20 @@ species_choices <- function() {
     dplyr::arrange(dplyr::desc(.data$sites), dplyr::desc(.data$inds))
   stats::setNames(sp$scientificName, sprintf("%s · %d site%s", sp$scientificName,
                   sp$sites, ifelse(sp$sites == 1, "", "s")))
+}
+
+# The Biogeography range picker's "All sites" entry, built in ui.R and filled in
+# server.R. It has a value of its own: selectize leaves an entry whose value is
+# "" out of its list unless allowEmptyOption is on, and Shiny's
+# selectize-plugin-a11y.js neither labels nor announces such an entry, so once a
+# species was picked the map could not go back to every site. Backspace still
+# sends "", so range_species() reads both as all sites (NULL), as it does any
+# value that is not a species in SPECIES_SITES; otherwise it returns the
+# species. Every read of input$rangeSpecies goes through it
+# (scripts/test_server_restore.R, case x).
+RANGE_ALL <- c("All sites" = "(all)")
+range_species <- function(x, species = SPECIES_SITES$scientificName) {
+  if (length(x) != 1L || is.na(x) || x %in% c("", RANGE_ALL) || !(x %in% species)) NULL else x
 }
 
 # ---- live NEON fetch (optional) -------------------------------------------

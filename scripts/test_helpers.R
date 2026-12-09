@@ -916,8 +916,39 @@ assert(length(context_p) == 1L && {
        "server.R: the \"in context\" sentence in the driver modal passes through climate_nbsp()")
 nbsp_calls <- unlist(lapply(server_exprs, calls_where, function(e) identical(fn_of(e), "climate_nbsp")),
                      recursive = FALSE)
-assert(length(nbsp_calls) == 5L &&
+assert(length(nbsp_calls) == 10L &&
          !any(grepl("why_row|reason", vapply(nbsp_calls, function(e) paste(deparse(e), collapse = " "), ""))),
-       "server.R: climate_nbsp() is called at the five render lines and never on the \"Why this driver\" text")
+       sprintf("server.R: climate_nbsp() is called once at each of the ten render lines (five in the driver card and its dialog, five below) and never on the \"Why this driver\" text (%d calls)",
+               length(nbsp_calls)))
+
+# The same holds outside the driver card (2026-12-09). The trend verdict, the
+# driver scan's "best of 39 driver x lag, p = 0.59" line and the luck sentence in
+# its honest note print "r = " and "p = " as HTML, and at 320 to 390 px a phone
+# put the value on the next line (Range.getClientRects(): 15 split at SRER,
+# DSNY and JORN on main dc4c7bd). Each sentence passes through climate_nbsp()
+# where it becomes HTML; fmt_p() and trend_fail_clause() stay plain text for
+# the PDF and the checks above. These checks fail on main dc4c7bd.
+render_of <- function(id) {
+  target <- call("$", as.name("output"), as.name(id))
+  hit <- unlist(lapply(server_exprs, calls_where, function(e)
+    length(e) == 3L && identical(e[[1]], as.name("<-")) && identical(e[[2]], target)), recursive = FALSE)
+  if (length(hit) == 1L) hit[[1]][[3]] else NULL
+}
+html_args_using <- function(r, sym) Filter(function(a) sym %in% all.names(a),
+  lapply(calls_where(r, function(e) identical(fn_of(e), "HTML") && length(e) >= 2L), function(e) e[[2]]))
+stat_sprintf <- function(e) identical(fn_of(e), "sprintf") && length(e) >= 2L && is.character(e[[2]]) &&
+  grepl("(^|[^[:alnum:]_.])[rp] = ", e[[2]], perl = TRUE)
+tv_html <- html_args_using(render_of("trendVerdict"), "body")
+assert(length(tv_html) == 1L && identical(fn_of(tv_html[[1]]), "climate_nbsp"),
+       "server.R: the trend verdict passes its sentence through climate_nbsp() where it becomes HTML")
+ec_html <- html_args_using(render_of("envCorrNote"), "ptxt")
+assert(length(ec_html) == 1L && identical(fn_of(ec_html[[1]]), "climate_nbsp"),
+       "server.R: the driver scan's \"best of ... p = \" line passes through climate_nbsp() where it becomes HTML")
+hn_note <- render_of("envHonestNote")
+hn_stat <- calls_where(hn_note, stat_sprintf)
+hn_wrap <- calls_where(hn_note, function(e) identical(fn_of(e), "climate_nbsp") && length(e) == 2L && stat_sprintf(e[[2]]))
+assert(length(hn_stat) == 3L && length(hn_wrap) == 3L,
+       sprintf("server.R: each of the honest note's three luck sentences passes through climate_nbsp() (%d of %d)",
+               length(hn_wrap), length(hn_stat)))
 
 cat("OK: Ground Beetle effort, zero-catch, taxonomy, detection, QC, legacy and climate-driver contracts passed.\n")

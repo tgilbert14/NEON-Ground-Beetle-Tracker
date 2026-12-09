@@ -90,6 +90,9 @@ ui <- bslib::page_fillable(
     tags$script(src = "vendor/sweetalert2-11.10.0.all.min.js"),
     tags$script(src = "vendor/html-to-image-1.11.11.js"),
     tags$script(src = "pincards.js"),
+    # The suite's shared dialog block (the same file in every app): a dialog
+    # gives keyboard focus back to the control that opened it when it closes.
+    tags$script(src = "dialog-focus.js"),
     # Remember the last site across visits, and honour ?site=SRER in the URL so a
     # site is bookmarkable/shareable. Polls until Shiny + jQuery exist (load-order
     # safe); every step is wrapped so a privacy-locked localStorage never breaks boot.
@@ -432,8 +435,14 @@ ui <- bslib::page_fillable(
             h3("Ground beetles across NEON"),
             p("Each marker is a NEON site with beetle data. With no species picked every site gets the same dot; choose a species to map its range, sized by catch per 100 trap-nights. Tap a site to load it.")),
           div(class = "map-controls",
-            selectInput("rangeSpecies", tagList(bs_icon("search"), " Map a species' range"),
-                        choices = NULL, width = "280px"))),
+            # "All sites" is RANGE_ALL (global.R), a value of its own, so
+            # selectize lists it and its screen reader plugin labels and announces
+            # it. Backspace sends "", which server.R also reads as all sites
+            # (range_species()), and the placeholder then keeps the words on the
+            # field (scripts/test_server_restore.R, case x).
+            selectizeInput("rangeSpecies", tagList(bs_icon("search"), " Map a species' range"),
+                           choices = RANGE_ALL, width = "280px",
+                           options = list(placeholder = names(RANGE_ALL))))),
         uiOutput("biogeoVerdict"),
         spin(leafletOutput("map", height = "540px")),
         effort_caption("With a species picked, dot area is its catch per 100 trap-nights at each site, scaled to its best site; the hover gives the raw count and the trap-nights."),

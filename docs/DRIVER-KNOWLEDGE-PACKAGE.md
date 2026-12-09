@@ -404,3 +404,21 @@ What changed for Driver use:
   `compare_site()`). A missing rate prints in words ("no rate"), never "NA".
 
 Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.
+
+## 2026-12-09 MST - range picker, phone fit and dialog focus addendum (`fix/range-all-sites` draft PR)
+
+What changed for Driver use:
+
+- **The Atlas feed does not change.** No data file changes; `data/annual_signals.rds`
+  keeps md5 `593ff607...`. The branch gives "All sites" in the Biogeography range picker a
+  value of its own, moves the Seasonality heatmap's note into the chart's title so it fits
+  a phone, keeps "r = " and "p = " values on one line outside the driver card, and loads
+  the suite's dialog focus block (`www/dialog-focus.js`). No number, feed column or bundle
+  changes.
+- **Engineering learning for the suite:** plotly 2.25 draws a two-line title one line
+  higher than a one-line title, and title automargin moves it up again, so a chart note
+  placed from the figure's edge (`xref = "container"`) needs a top pad and a measured top
+  edge. `climate_nbsp()` binds "r = " and "p = " only, so a phone can still break
+  "p ≥ 0.05" and "p < 0.001".
+
+Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.

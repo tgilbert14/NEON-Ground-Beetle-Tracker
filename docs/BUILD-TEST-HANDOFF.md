@@ -57,6 +57,103 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-09 13:10 MST - "All sites" has a value of its own in the range picker; the heatmap note and r and p values fit a phone; dialogs give focus back, draft PR / [Claude]
+
+- **Scope:** branch `fix/range-all-sites` from `dc4c7bd` (PR #44's merge), worktree
+  `_b1209/gb-range`, under `BATCH-2026-12-06-RULES.md`, `BATCH-2026-12-09-ADDENDUM.md`,
+  `GB-RANGE-BRIEF.md` and the lead's `DIALOG-FOCUS-BRIEF.md` with its template note. Five
+  commits besides this entry: the range picker (`877f8bd`: `global.R`, `ui.R`, `server.R`,
+  case (x) in `scripts/test_server_restore.R`); the heatmap note (`127fbef`, `server.R`); r
+  and p on one line (`27e4fe7`: `server.R`, `scripts/test_helpers.R`); dialog focus
+  (`1f9a930`: `www/dialog-focus.js`, `ui.R`, the digest lists in `global.R` and
+  `scripts/build_digest.sh`, `ci/phone.mjs`, `ci/README.md`, `ci/app.conf`, `README.md`),
+  then the block's version 4 and the template's version 2 (`046869d`). Each carries
+  `manifest.json` (119 files). Data files, workflows, the release and the
+  Driver artifacts are unchanged: `data/annual_signals.rds`, `data/precomputed.rds` and
+  `data/search_index.rds` are `cmp`-identical to `dc4c7bd` (md5 `593ff607...`,
+  `50a0af7b...`, `6c649b3a...`). No NEON request, no token. R 4.5.2 on this Mac;
+  Playwright Chromium with NEON hosts blocked, `dc4c7bd` and the branch side by side.
+- **The range picker on `dc4c7bd`:** the list was filled with `c("All sites" = "", ...)`,
+  and selectize leaves an entry whose value is "" out of its list: 701 species and no "All
+  sites" in 0 of 18 opens at 1440 px (mouse) and 390 px (taps). Once a species was picked,
+  ArrowUp stopped on the first species and Backspace put the species back on blur, so the
+  map stayed on that species' sites (21 for *Harpalus pensylvanicus*).
+- **The fix:** `RANGE_ALL <- c("All sites" = "(all)")` and `range_species()` in `global.R`,
+  on `COMPARE_NONE` and `compare_site()`. `ui.R` builds the entry with `selectizeInput()`
+  and the placeholder; `server.R` fills the list with it first and selected, still on the
+  client; the map and the gold ring read the picker through `range_species()`, which takes
+  the entry's value, "" and an unknown species as all sites.
+- **The picker on the branch:** 702 options, "All sites" first with its role and id, at
+  both widths. Picking it, ArrowUp and Enter, Backspace, a tab switch and a switch to JORN
+  each draw all 47 sites at one size with the ring; `?site=HARV`, the same link after a
+  species pick and the remembered site open on "All sites". 0 console errors.
+- **The heatmap note:** on `dc4c7bd` an annotation at the plot area's left edge, after the
+  species names, on one line: 97 px past a 320 px screen and 83 to 85 px past 390 px, over
+  the upright month labels; it fit at 1440 px. Now it is the chart's title, placed from the
+  figure's left edge (`xref = "container"`) on two lines at the same 11 px, the app's
+  caption size. It ends 48, 118, 168 and 1168 px inside the chart at 320, 390, 440 and
+  1440 px, its top is 3 px inside the figure and its bottom 7 px above the month labels (21
+  at 1440 px), the same at all 47 sites at 320 px. plotly draws a two-line title one line
+  higher than a one-line title and title automargin moves it up again, so pad t is 14 and
+  the top margin 72.
+- **r and p values:** five sentences print "r = " or "p = " as HTML outside the driver card:
+  the trend verdict, the driver scan's "best of 39 driver×lag · p = 0.59" line and
+  the three luck sentences of its honest note (one shows at a time). Each passes through
+  `climate_nbsp()` once, where it becomes HTML; `fmt_p()` and `trend_fail_clause()` stay
+  plain text for the PDF and the plain-text checks. Split statistics by
+  `Range.getClientRects()` at 320, 375 and 390 px on `dc4c7bd`: SRER 2, 1, 1; DSNY 2, 1, 2;
+  JORN 3, 1, 2 (15); BLAN 2, 1, 1. On the branch: 0. The driver ranking's hover ("r = ") is
+  plotly SVG text, which never wraps.
+- **Dialogs (8 `showModal()` calls):** the first-visit welcome and How it works (`#help`)
+  share one dialog; How this site was sampled (`.how-sampled-link`, in every effort caption
+  and the About tab); About this site (the picker popup's button); Records for a species (a
+  community bar); a site-year community (an ordination point); This site's climate driver
+  (`#climDetail`); Methods & sources (`#methodsModalBtn`). `www/dialog-focus.js` is the
+  suite's block, version 4 (md5 `8f62d373fa194fc91c31a124a2ef33ed`), loaded after
+  `pincards.js`; `ci/phone.mjs` is the template's version 2 (md5 `e36cabf3...`). At 1440
+  px focus is back on `#help`, the sampled link, the popup's About
+  button, `#climDetail` and `#methodsModalBtn` after Escape and after each dialog's own
+  close button, and one Tab goes on to the next control; on `dc4c7bd` it is on BODY each
+  time and Tab goes to "Skip to main content". With no opener (the first visit, a chart
+  mark) focus stays on BODY. Check 5d: with "change site" focused from the keyboard and the
+  page scrolled down, a community bar or an ordination point dialog leaves the page where it
+  was (326 and 1267 px at 1440 px, 943 and 1814 px at 390 px) with focus on BODY, as on
+  `dc4c7bd`; version 3 sent focus back to "change site" and the page to 306, 63, 52 and
+  205 px. The About dialog's "Explore this site's data"
+  button removes its own opener with the popup: focus on BODY, no console error. No dialog
+  opens from inside a dialog; a stand-in (the sampled dialog sent while the climate dialog
+  is open) leaves the page at `overflow: hidden` and a wheel moves it 0 px on `dc4c7bd`,
+  800 px on the branch. Bare show and hidden events on a div move no focus. The pinned
+  card, the popovers, the cover's "Pick a place" link and the skip link move focus as on
+  `dc4c7bd`. At 390 px the first-visit dialog and How it works close with no console error
+  and no sideways scroll.
+- **Checks that fail on `dc4c7bd`:** case (x) (map, ring, constant, no literal, build,
+  refill, readers: all seven fail there), and 15 mutations, each caught (an empty value,
+  another label, the value or label written in by hand, `allowEmptyOption`, no placeholder,
+  `selectInput()`, the entry last, an empty or missing selection, a list built on the server,
+  raw reads in the map and the ring, two weaker helpers); four `climate_nbsp()` checks in
+  `scripts/test_helpers.R` (the count of calls, now 10, and the three places), and 9
+  mutations, each caught; the template's dialog check with the two openers in
+  `ci/app.conf` (7 failures, focus on BODY).
+- **Commands:** scratch Playwright probes (picker, a11y, restore, heatmap note, split
+  statistics, dialogs by hand), `stat-sentences.R` (every `renderUI` output at 46 sites in
+  `testServer`), two mutation harnesses, `node ci/manifest.mjs fix`,
+  `NODE_PATH="$(npm root -g)" BOOT_PORT=7954 bash ci/local.sh`.
+- **Local:** `ci/local.sh` passed (85 s, with version 4): boot ok; phone ok (HARV 713 ms
+  after Explore, focus back on `#methodsModalBtn` and `#climDetail` after Escape and Close
+  at 1440 px and on `#methodsModalBtn` at 390 px); manifest 119 files match. CI run
+  `48396012847` passed on `e51e6ce`, before version 4.
+- **Seen, not changed:** the help dialog has no Close button in a footer (its own button is
+  "Pick a site"), so the template's Close pass cannot run on it and it is not in
+  `DIALOG_OPENERS`. The driver scan's sub line breaks "p ≥ 0.05" at 390 px at 4 of 4
+  sites, and BLAN's trend verdict prints "p < 0.001"; `climate_nbsp()` binds neither. A
+  mouse click on a trend point made no pinned card in headless Chromium on either build
+  (plotly's click event does).
+- **Not verified:** the deployed app, WebKit and Firefox, a real phone, a screen reader.
+- **Next action:** the lead reviews the draft PR, decides the help dialog's Close pass
+  (template or app) and whether `climate_nbsp()` should bind "p <" and "p ≥", and
+  merges or asks for a change.
+
 ## 2026-12-06 19:40 MST - "(no comparison)" has a value of its own in the compare picker, and the five items seen in PR #43, draft PR / [Claude]
 
 - **Scope:** branch `fix/compare-none-value` from `945de93` (PR #43's merge), worktree

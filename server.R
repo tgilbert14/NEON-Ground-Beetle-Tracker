@@ -1075,9 +1075,16 @@ function(input, output, session) {
     yrs <- suppressWarnings(range(d$year, na.rm = TRUE))
     # the subtitle rides ON the figure (survives a screenshot) so a pooled cell
     # is never mistaken for a single year; shading is anchored at 0 but its top
-    # is per-site (this site's busiest cell), noted in the info-pop.
+    # is per-site (this site's busiest cell), noted in the info-pop. It is the
+    # chart's title, placed from the figure's own left edge (xref "container"):
+    # as an annotation at the plot area's left edge it began after the species
+    # names and ran 83 px off a 390 px screen. On two lines at 11 px it fits the
+    # 204 px chart of a 320 px screen. plotly draws a two-line title one line
+    # higher than a one-line one, so pad t = 14 keeps its top inside the figure,
+    # and a top margin of 72 keeps it clear of the month labels, which a phone
+    # turns upright. Title automargin is off: it moves a two-line title up again.
     sub <- if (all(is.finite(yrs)))
-      sprintf("monthly avg /100 trap-nights · %s pooled",
+      sprintf("monthly avg /100 trap-nights<br>%s pooled",
               if (yrs[1] == yrs[2]) yrs[1] else paste0(yrs[1], "\U2013", yrs[2]))
       else "monthly avg /100 trap-nights"
     plot_ly(x = pm$months, y = pm$species, z = pm$z, type = "heatmap",
@@ -1087,10 +1094,10 @@ function(input, output, session) {
       plotly_theme(legend = FALSE) %>%
       plotly::layout(xaxis = list(title = "", side = "top", tickfont = list(size = 11)),
                      yaxis = list(title = "", automargin = TRUE, autorange = "reversed"),
-                     margin = list(l = 10, t = 58),
-                     annotations = list(list(text = sub, x = 0, y = 1.12, xref = "paper", yref = "paper",
-                       xanchor = "left", showarrow = FALSE,
-                       font = list(size = 11, color = if (dark) "#9fb0a6" else "#6b7a89"))))
+                     margin = list(l = 10, t = 72),
+                     title = list(text = sub, x = 0, xref = "container", xanchor = "left",
+                       y = 1, yref = "container", yanchor = "top",
+                       pad = list(l = 4, t = 14), font = list(size = 11, color = if (dark) "#9fb0a6" else "#6b7a89")))
   })
 
   # ---- rank-abundance (Whittaker): the dominance/evenness shape -------------
@@ -1311,8 +1318,11 @@ function(input, output, session) {
     pnote <- trend_partial_note(tc)
     if (!is.null(pnote)) body <- paste0(body, " ", pnote)
     body <- paste0(body, thin_tail)
+    # climate_nbsp() (R/climate.R) keeps "p = 0.028" on one line of a phone.
+    # It goes here, where the sentence becomes HTML: fmt_p() and
+    # trend_fail_clause() stay plain text for the PDF and the tests.
     div(class = paste("trend-verdict", paste0("trend-", dir)), bs_icon(icon), span(class = "verdict-text",
-      HTML(paste0(body, raw_txt))))
+      HTML(climate_nbsp(paste0(body, raw_txt)))))
   })
 
   output$trendPlot <- renderPlotly({
@@ -1542,8 +1552,8 @@ function(input, output, session) {
         tags$span(class = "ec-meta", bs_icon("calendar3"), HTML(sprintf("<b>%d</b> months matched", top$n))),
         tags$span(class = "ec-meta-dot"),
         tags$span(class = "ec-meta", bs_icon("search"),
-          HTML(sprintf("best of <b>%d</b> driver\U00D7lag%s", n_search,
-            if (!is.null(ptxt)) paste0(" \U00B7 ", ptxt) else ""))),
+          HTML(climate_nbsp(sprintf("best of <b>%d</b> driver\U00D7lag%s", n_search,
+            if (!is.null(ptxt)) paste0(" \U00B7 ", ptxt) else "")))),
         tags$span(class = paste("ec-meta ec-dir", if (pos) "ec-sgn-pos" else "ec-sgn-neg"),
           HTML(sprintf("higher \U2192 <b>%s</b> beetles", dir)))))
   })
@@ -1569,18 +1579,20 @@ function(input, output, session) {
     st <- if (!is.null(site_code) && !is.null(CLIM)) climate_setting(CLIM, site_code) else NULL
     water <- !is.null(st) && st$setting %in% c("monsoon_desert", "cold_desert", "mediterranean")
 
+    # climate_nbsp() keeps "r = +0.45" and "p = 0.59" on one line of the
+    # popover, which is 276 px wide on a phone.
     luck <- if (!p_ok)
       tagList(tags$b("Too few years to run the luck check."),
-        sprintf(" The match (r = %s on %s) is the best of %d driver-and-lag combinations over only %d months, too short to shuffle-test. With a search this wide and a series this short, the strongest line-up is very likely chance, so treat it as a lead, not a result.",
-          rtxt, drv, nser, nmo))
+        climate_nbsp(sprintf(" The match (r = %s on %s) is the best of %d driver-and-lag combinations over only %d months, too short to shuffle-test. With a search this wide and a series this short, the strongest line-up is very likely chance, so treat it as a lead, not a result.",
+          rtxt, drv, nser, nmo)))
     else if (not_sig)
       tagList(tags$b("The luck check did not pass."),
-        sprintf(" The match (r = %s on %s) is the best of %d driver-and-lag combinations over just %d overlapping months. When you look %d times, your best look is usually large by chance. The shuffle test agrees: random reshuffles beat this match about %d times in 100 (p = %.2f). So this is most likely noise, which is why we label it Apparent, not real.",
-          rtxt, drv, nser, nmo, nser, pct, pv$p))
+        climate_nbsp(sprintf(" The match (r = %s on %s) is the best of %d driver-and-lag combinations over just %d overlapping months. When you look %d times, your best look is usually large by chance. The shuffle test agrees: random reshuffles beat this match about %d times in 100 (p = %.2f). So this is most likely noise, which is why we label it Apparent, not real.",
+          rtxt, drv, nser, nmo, nser, pct, pv$p)))
     else
       tagList(tags$b("It cleared the luck check, but stay cautious."),
-        sprintf(" The match (r = %s on %s) beat the shuffle test (p = %.2f), uncommon for the best of %d driver-and-lag combinations. Over only %d months, even a real-looking link can ride on a couple of big years, so treat it as a lead to confirm, not a settled driver.",
-          rtxt, drv, pv$p, nser, nmo))
+        climate_nbsp(sprintf(" The match (r = %s on %s) beat the shuffle test (p = %.2f), uncommon for the best of %d driver-and-lag combinations. Over only %d months, even a real-looking link can ride on a couple of big years, so treat it as a lead to confirm, not a settled driver.",
+          rtxt, drv, pv$p, nser, nmo)))
 
     lagp <- if (lag >= 3)
       tagList(tags$b(sprintf("A %d-month lag does not fit beetle biology.", lag)),
@@ -2033,8 +2045,13 @@ function(input, output, session) {
   })
 
   # ---- Biogeography -------------------------------------------------------
+  # "All sites" is RANGE_ALL (global.R): first in the list and selected at the
+  # start. Every read of input$rangeSpecies goes through range_species()
+  # (global.R), which reads that value, "" (Backspace) and anything that is not
+  # a mapped species as all sites. The species list goes to the browser once,
+  # here, as before (not server-side selectize).
   updateSelectInput(session, "rangeSpecies",
-                    choices = c("All sites" = "", species_choices()))
+                    choices = c(RANGE_ALL, species_choices()), selected = unname(RANGE_ALL))
 
   # "answer up front" banner for Biogeography — where this site sits nationally
   output$biogeoVerdict <- renderUI({
@@ -2065,8 +2082,8 @@ function(input, output, session) {
     base <- leaflet() %>% add_suite_basemap(tiles) %>% setView(-98, 39, zoom = 3)
     if (is.null(si)) return(base)
     si <- si[!is.na(si$lat), ]
-    sp <- input$rangeSpecies %||% ""
-    if (sp != "" && !is.null(SPECIES_SITES)) {
+    sp <- range_species(input$rangeSpecies)   # NULL: all sites
+    if (!is.null(sp)) {
       rng <- SPECIES_SITES[SPECIES_SITES$scientificName == sp, ]
       rng <- merge(rng, si[, c("site", "name", "lat", "lng")],
                    by.x = "siteID", by.y = "site")
@@ -2122,7 +2139,7 @@ function(input, output, session) {
   # keep the gold "you are here" ring in sync as sites load (no full re-render)
   observeEvent(rv$siteCode, {
     req(rv$siteCode); si <- SITE_INDEX; if (is.null(si)) return()
-    if (!is.null(input$rangeSpecies) && nzchar(input$rangeSpecies)) return()  # skip in species-range mode
+    if (!is.null(range_species(input$rangeSpecies))) return()  # skip in species-range mode
     cs <- si[si$site == rv$siteCode, , drop = FALSE]
     if (!nrow(cs) || is.na(cs$lat)) return()
     leafletProxy("map") %>% clearGroup("currentSite") %>%

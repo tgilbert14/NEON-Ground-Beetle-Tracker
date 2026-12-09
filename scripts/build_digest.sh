@@ -20,6 +20,7 @@ FILES=(
   "R/site_metadata.R"
   "www/styles.css"
   "www/pincards.js"
+  "www/dialog-focus.js"
   "data/precomputed.rds"
   "data/search_index.rds"
   "data/release.rds"
