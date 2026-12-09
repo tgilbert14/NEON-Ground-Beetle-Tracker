@@ -335,7 +335,7 @@ BUNDLE_RELEASE <- tryCatch(readRDS(file.path("data", "release.rds")), error = fu
 # step can change them).
 DDL_DIGEST_FILES <- c("global.R", "ui.R", "server.R", "R/helpers.R", "R/map_picker.R",
                       "R/report_pdf.R", "R/sampling_notes.R", "R/climate.R", "R/site_metadata.R",
-                      "www/styles.css", "www/pincards.js", "data/precomputed.rds",
+                      "www/styles.css", "www/pincards.js", "www/dialog-focus.js", "data/precomputed.rds",
                       "data/search_index.rds", "data/release.rds",
                       "data/climate.rds", "data/driver_priors.csv",
                       file.path("data/env", sort(list.files("data/env", pattern = "[.]rds$"),

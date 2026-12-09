@@ -194,7 +194,8 @@ global.R            packages, theme, data loaders, site index, release identity,
 ui.R                page layout: top bar, cover poster, picker map and panel, the seven tabs
 server.R            data flow, charts, tables, QC review and downloads
 R/                  metrics and QC flags (helpers.R), picker map, PDF report, seasonal read, site metadata
-www/                styles.css, pincards.js (pinned cards and chart downloads), poster art, vendored JS
+www/                styles.css, pincards.js (pinned cards and chart downloads), dialog-focus.js (the suite's
+                    dialog focus block), poster art, vendored JS
 data/               per-site bundles (sites/), climate overlays (env/), precomputed and release files
 data-sample/        small demo CSVs used only when a bundle is missing (not real NEON data)
 scripts/            refresh, precompute, manifest writer, bundle verifier, tests, smoke and shell checks

@@ -90,6 +90,9 @@ ui <- bslib::page_fillable(
     tags$script(src = "vendor/sweetalert2-11.10.0.all.min.js"),
     tags$script(src = "vendor/html-to-image-1.11.11.js"),
     tags$script(src = "pincards.js"),
+    # The suite's shared dialog block (the same file in every app): a dialog
+    # gives keyboard focus back to the control that opened it when it closes.
+    tags$script(src = "dialog-focus.js"),
     # Remember the last site across visits, and honour ?site=SRER in the URL so a
     # site is bookmarkable/shareable. Polls until Shiny + jQuery exist (load-order
     # safe); every step is wrapped so a privacy-locked localStorage never breaks boot.
