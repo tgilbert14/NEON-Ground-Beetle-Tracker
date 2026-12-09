@@ -422,3 +422,24 @@ What changed for Driver use:
   "p ≥ 0.05" and "p < 0.001".
 
 Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.
+
+## 2026-12-09 MST - sort record addendum (`feat/sort-status`, draft PR #46)
+
+What changed for Driver use:
+
+- **The Atlas feed does not change.** No data file changes on this branch, and
+  `data/annual_signals.rds` keeps md5 `593ff607...`. From the next refresh each site
+  bundle is schema 2: its effort anchors gain `sort_status` and `trap_level_year`, and the
+  file carries the attributes `sort_evidence` (one row per collected trap sample) and
+  `bundle_schema`. The feed reads bundles through `clean_beetle()`, which drops the
+  attributes, and no feed column reads the two columns: built from schema 2 bundles in a
+  dry run, the feed has the same md5.
+- **Not a signal yet.** Whether a trap was sorted and held no carabid is recorded and
+  printed only (Phase A). Nothing in the app or the feed counts it, and no Driver reader
+  should until the lead decides Phase B from the first real refresh.
+- **Engineering learning for the suite:** an attribute on a tibble survives `[`,
+  `bind_rows()`, column assignment and `saveRDS()`. A per-file record kept as an attribute
+  therefore reaches every subset (a QC flag's rows) unless the one loader drops it, and an
+  `identical()` check then fails on the attribute, not on a number.
+
+Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.
