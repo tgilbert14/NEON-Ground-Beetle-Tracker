@@ -208,6 +208,7 @@ oracle_y <- list()
 bundle_rows <- integer(0)
 anchor_rows <- integer(0)
 catch_rows <- integer(0)
+sort_ev <- list()   # the sort record of each bundle that carries one (printed below)
 for (file in site_files) {
   code <- sub("[.]rds$", "", basename(file))
   object <- tryCatch(readRDS(file), error = function(e) e)
@@ -253,6 +254,7 @@ for (file in site_files) {
   }
   oracle[[code]] <- oracle_metrics(object)
   oracle_y[[code]] <- oracle_years(object)
+  sort_ev[code] <- list(attr(object, "sort_evidence", exact = TRUE))
   bundle_rows[code] <- nrow(object)
   anchor_rows[code] <- nrow(anchors)
   catch_rows[code] <- nrow(catches)
@@ -292,6 +294,14 @@ if (length(oracle)) {
   cat(sprintf("site-years with no ground beetle record in any trap: %d (%s); listed, not a failure\n",
               length(norec), if (length(norec)) paste(norec, collapse = ", ") else "none"))
 }
+
+# ---- the sort record of each collected trap (printed, never a failure) --------
+# Bundle schema 2 carries it (R/helpers.R beetle_sort_evidence(), lead decision
+# 2026-12-09, Phase A); no number checked above reads it.
+tryCatch({
+  source("scripts/sort_review.R")
+  writeLines(sort_review_lines(sort_review_collect(sort_ev, names(oracle))))
+}, error = function(e) cat(sprintf("sort record review not printed: %s\n", conditionMessage(e))))
 
 precomputed <- tryCatch(readRDS("data/precomputed.rds"), error = function(e) e)
 if (inherits(precomputed, "error") || !is.list(precomputed)) {
