@@ -2033,8 +2033,13 @@ function(input, output, session) {
   })
 
   # ---- Biogeography -------------------------------------------------------
+  # "All sites" is RANGE_ALL (global.R): first in the list and selected at the
+  # start. Every read of input$rangeSpecies goes through range_species()
+  # (global.R), which reads that value, "" (Backspace) and anything that is not
+  # a mapped species as all sites. The species list goes to the browser once,
+  # here, as before (not server-side selectize).
   updateSelectInput(session, "rangeSpecies",
-                    choices = c("All sites" = "", species_choices()))
+                    choices = c(RANGE_ALL, species_choices()), selected = unname(RANGE_ALL))
 
   # "answer up front" banner for Biogeography — where this site sits nationally
   output$biogeoVerdict <- renderUI({
@@ -2065,8 +2070,8 @@ function(input, output, session) {
     base <- leaflet() %>% add_suite_basemap(tiles) %>% setView(-98, 39, zoom = 3)
     if (is.null(si)) return(base)
     si <- si[!is.na(si$lat), ]
-    sp <- input$rangeSpecies %||% ""
-    if (sp != "" && !is.null(SPECIES_SITES)) {
+    sp <- range_species(input$rangeSpecies)   # NULL: all sites
+    if (!is.null(sp)) {
       rng <- SPECIES_SITES[SPECIES_SITES$scientificName == sp, ]
       rng <- merge(rng, si[, c("site", "name", "lat", "lng")],
                    by.x = "siteID", by.y = "site")
@@ -2122,7 +2127,7 @@ function(input, output, session) {
   # keep the gold "you are here" ring in sync as sites load (no full re-render)
   observeEvent(rv$siteCode, {
     req(rv$siteCode); si <- SITE_INDEX; if (is.null(si)) return()
-    if (!is.null(input$rangeSpecies) && nzchar(input$rangeSpecies)) return()  # skip in species-range mode
+    if (!is.null(range_species(input$rangeSpecies))) return()  # skip in species-range mode
     cs <- si[si$site == rv$siteCode, , drop = FALSE]
     if (!nrow(cs) || is.na(cs$lat)) return()
     leafletProxy("map") %>% clearGroup("currentSite") %>%

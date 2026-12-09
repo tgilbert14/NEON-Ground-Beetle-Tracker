@@ -335,4 +335,153 @@ cat(sprintf("  %-52s Stenocrepis mexicana's label %s; %d bars, %d say no rate\n"
 assert(isTRUE(bar$ok),
        "(ix) DSNY 2013-08 to 2014-12: Stenocrepis mexicana's bar and hover say no rate, and no bar, hover or card prints NA")
 
+# (x) the "All sites" entry of the Biogeography range picker (2026-12-09). On
+# dc4c7bd the picker was built by selectInput() with choices = NULL and filled
+# with c("All sites" = "", ...). Measured at 1440 px (mouse) and 390 px (taps),
+# selectize left the entry out of its list (0 of 18 opens) and Shiny's
+# selectize-plugin-a11y.js never named it, so once a species was picked no pick
+# and no ArrowUp and Enter could map every site again, Backspace put the species
+# back on blur, and the map kept the species' range until a reload. The entry
+# has a value of its own, RANGE_ALL (global.R), and range_species() reads it,
+# "" (Backspace) and anything that is not a mapped species as all sites: every
+# site, one dot size, and the gold ring follows a site load. With a species
+# picked a site load adds no ring (the range map has none). MockShinySession
+# applies neither updateSelectInput nor leafletProxy, so the fill and the ring
+# calls are recorded here.
+range_value <- if (exists("RANGE_ALL")) unname(RANGE_ALL) else "(all)"
+sp_test <- "Harpalus pensylvanicus"
+n_sites <- sum(!is.na(SITE_INDEX$lat))
+fills <- list(); rings <- 0L
+assign("updateSelectInput", function(session, inputId, ...) {
+  if (identical(inputId, "rangeSpecies")) fills[[length(fills) + 1L]] <<- list(...)
+  shiny::updateSelectInput(session, inputId, ...)
+}, envir = globalenv())
+assign("leafletProxy", function(mapId, ...) {
+  if (identical(mapId, "map")) rings <<- rings + 1L
+  leaflet::leafletProxy(mapId, ...)
+}, envir = globalenv())
+# The filled circle markers output$map draws (the ring is not filled): how many
+# and how many dot sizes.
+dots <- function(json) {
+  w <- tryCatch(jsonlite::fromJSON(json, simplifyVector = FALSE), error = function(e) NULL)
+  cm <- Filter(function(k) identical(k$method, "addCircleMarkers") && !identical(k$args[[6]]$fill, FALSE),
+               if (is.null(w)) list() else w$x$calls)
+  list(n = sum(vapply(cm, function(k) length(unlist(k$args[[1]])), 1L)),
+       sizes = length(unique(unlist(lapply(cm, function(k) k$args[[3]])))))
+}
+rg <- list()
+suppressWarnings(suppressMessages(shiny::testServer(server_fn, {
+  rg$fill <<- if (length(fills)) fills[[length(fills)]] else NULL
+  session$setInputs(stateSel = "AZ")
+  session$setInputs(site = "SRER")
+  session$setInputs(siteExplore = "SRER")
+  rg$start <<- dots(output$map)
+  session$setInputs(rangeSpecies = range_value); rg$entry <<- dots(output$map)
+  back <- function(v) {
+    session$setInputs(rangeSpecies = sp_test); on <- dots(output$map)
+    session$setInputs(rangeSpecies = v)
+    list(on = on, off = dots(output$map))
+  }
+  rg$value <<- back(range_value); rg$empty <<- back(""); rg$unknown <<- back("Not a beetle")
+  session$setInputs(rangeSpecies = sp_test); r0 <- rings
+  session$setInputs(stateSel = "NM")
+  session$setInputs(site = "JORN")
+  rg$ring_species <<- rings - r0
+  session$setInputs(rangeSpecies = range_value); r1 <- rings
+  session$setInputs(stateSel = "MA")
+  session$setInputs(site = "HARV")
+  rg$ring_all <<- rings - r1; rg$site <<- rv$siteCode
+})))
+rm("updateSelectInput", "leafletProxy", envir = globalenv())
+all_sites <- function(d) is.list(d) && identical(d$n, n_sites) && identical(d$sizes, 1L)
+one_range <- function(d) is.list(d) && d$n > 0L && d$n < n_sites && d$sizes > 1L
+rg$map <- all_sites(rg$start) && all_sites(rg$entry) &&
+  all(vapply(rg[c("value", "empty", "unknown")], function(b) one_range(b$on) && all_sites(b$off), logical(1)))
+rg$ring <- identical(rg$ring_species, 0L) && identical(rg$ring_all, 1L) && identical(rg$site, "HARV")
+# The static half, in case (vii)'s style:
+#   constant    one definition of each, one non-empty value labelled "All sites"
+#               that is no species' name
+#   no literal  neither the value nor the label is written again in ui.R or server.R
+#   build       selectizeInput(), not marked nonempty, no allowEmptyOption, the
+#               placeholder is the label, the entry is the first option, selected
+#   refill      every update of rangeSpecies puts RANGE_ALL first and selects it,
+#               and the list stays on the client (no server = TRUE), as on dc4c7bd
+#   readers     every input$rangeSpecies in server.R is inside range_species(),
+#               which returns NULL for the value, "", NULL, NA, two values and an
+#               unknown species, and the species otherwise
+rng_defs <- Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-")) && is.name(e[[2]]) &&
+                     as.character(e[[2]]) %in% c("RANGE_ALL", "range_species"), global_exprs)
+rng_env <- new.env(parent = globalenv())
+for (e in rng_defs) try(eval(e, rng_env), silent = TRUE)
+all_entry <- rng_env$RANGE_ALL
+species_names <- unique(SPECIES_SITES$scientificName)
+rconst_ok <- length(rng_defs) == 2L &&
+  setequal(vapply(rng_defs, function(e) as.character(e[[2]]), ""), c("RANGE_ALL", "range_species")) &&
+  is.character(all_entry) && length(all_entry) == 1L && identical(names(all_entry), "All sites") &&
+  !is.na(all_entry) && nzchar(all_entry) && !(unname(all_entry) %in% species_names)
+rliteral_ok <- rconst_ok &&
+  all(vapply(list(ui_exprs, server_exprs), function(x) {
+    "RANGE_ALL" %in% unlist(lapply(x, all.names)) &&
+      !any(c(unname(all_entry), names(all_entry)) %in% unlist(lapply(x, str_lits)))
+  }, logical(1)))
+range_ui <- unlist(lapply(ui_exprs, calls_where, function(e) {
+  length(e) >= 2L && identical(e[[2]], "rangeSpecies")
+}), recursive = FALSE)
+range_html <- if (rconst_ok && length(range_ui) == 1L)
+  tryCatch(paste(as.character(eval(range_ui[[1]], rng_env)), collapse = ""), error = function(e) "") else ""
+range_cfg <- regmatches(range_html, regexpr('<script type="application/json" data-for="rangeSpecies"[^>]*>[^<]*</script>',
+                                            range_html))
+range_opts <- if (length(range_cfg) == 1L)
+  jsonlite::fromJSON(sub("^<script[^>]*>(.*)</script>$", "\\1", range_cfg)) else list()
+range_first <- regmatches(range_html, regexpr("<option[^>]*>[^<]*</option>", range_html))
+rbuild_ok <- rconst_ok && length(range_ui) == 1L && identical(fn_of(range_ui[[1]]), "selectizeInput") &&
+  length(range_cfg) == 1L && !grepl("data-nonempty", range_html, fixed = TRUE) &&
+  is.null(range_opts$allowEmptyOption) && identical(range_opts$placeholder, names(all_entry)) &&
+  identical(range_first, sprintf('<option value="%s" selected>%s</option>',
+                                 htmltools::htmlEscape(unname(all_entry), attribute = TRUE),
+                                 htmltools::htmlEscape(names(all_entry))))
+range_fills <- unlist(lapply(server_exprs, calls_where, function(e) {
+  fn_of(e) %in% c("updateSelectInput", "updateSelectizeInput") &&
+    (identical(e$inputId, "rangeSpecies") || (length(e) >= 3L && identical(e[[3]], "rangeSpecies")))
+}), recursive = FALSE)
+rrefill_ok <- rconst_ok && length(range_fills) >= 1L &&
+  all(vapply(range_fills, function(r) attempt({
+    ch <- r$choices
+    is.call(ch) && identical(fn_of(ch), "c") && length(ch) >= 3L && identical(ch[[2]], as.name("RANGE_ALL")) &&
+      (is.null(names(ch)) || !nzchar(names(ch)[2])) && !is.null(r$selected) &&
+      "RANGE_ALL" %in% all.names(r$selected) && !("" %in% str_lits(r$selected)) &&
+      is.null(r$options) && !isTRUE(r$server)
+  }), logical(1))) &&
+  attempt(identical(unname(rg$fill$choices[1]), unname(all_entry)) &&
+            identical(names(rg$fill$choices)[1], names(all_entry)) &&
+            identical(unname(rg$fill$selected), unname(all_entry)) &&
+            length(rg$fill$choices) == length(species_names) + 1L)
+range_reads <- function(e, parent = "") {
+  if (!is.call(e)) return(NULL)
+  if ((identical(e[[1]], as.name("$")) || identical(e[[1]], as.name("[["))) &&
+      identical(e[[2]], as.name("input")) &&
+      (identical(e[[3]], as.name("rangeSpecies")) || identical(e[[3]], "rangeSpecies"))) return(parent)
+  out <- NULL
+  for (i in seq_along(e)[-1L]) {
+    if (!identical(e[[i]], quote(expr = ))) out <- c(out, range_reads(e[[i]], fn_of(e)))
+  }
+  out
+}
+rreads <- unlist(lapply(server_exprs, range_reads))
+g <- rng_env$range_species
+sp_known <- species_names[1]
+rreaders_ok <- rconst_ok && length(rreads) >= 1L && all(rreads == "range_species") && is.function(g) &&
+  attempt(is.null(g("")) && is.null(g(unname(all_entry))) && is.null(g(all_entry)) && is.null(g(NULL)) &&
+            is.null(g(NA_character_)) && is.null(g(c(sp_known, sp_known))) && is.null(g("Not a beetle")) &&
+            identical(g(sp_known), sp_known))
+cat(sprintf("  %-52s %s\n", "(x) the range picker's \"All sites\" entry",
+            sprintf("value %s; map %s, ring %s [constant %s, no literal %s, build %s, refill %s, readers %s]",
+                    if (rconst_ok) sprintf('"%s"', unname(all_entry)) else "missing", yn(rg$map), yn(rg$ring),
+                    yn(rconst_ok), yn(rliteral_ok), yn(rbuild_ok), yn(rrefill_ok), yn(rreaders_ok))))
+assert(isTRUE(rg$map) && isTRUE(rg$ring) && rconst_ok && rliteral_ok && rbuild_ok && rrefill_ok && rreaders_ok,
+       paste("(x) \"All sites\" has one value, RANGE_ALL in global.R; ui.R builds it first with selectizeInput()",
+             "and the placeholder, server.R fills the list with it first and selected, every input$rangeSpecies",
+             "goes through range_species(), and its value, \"\" and an unknown species each map every site with",
+             "one dot size and the ring"))
+
 cat("OK: Ground Beetle boot skip and restore contracts passed.\n")
