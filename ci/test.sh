@@ -11,6 +11,9 @@ node scripts/check_shell_contracts.mjs
 
 # The numbers: helper maths, and the server's deep-link restore.
 Rscript --vanilla scripts/test_helpers.R
+# The sort record of each collected trap sample: its statuses and joins, and
+# that no number reads it.
+Rscript --vanilla scripts/test_sort_status.R
 # The shared climate method: settings, seasons, the stated driver table.
 Rscript --vanilla scripts/test_climate.R
 # The climate card's shared files are the release, load, and are published.
