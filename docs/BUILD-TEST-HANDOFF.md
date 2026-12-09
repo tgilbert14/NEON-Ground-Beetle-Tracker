@@ -57,6 +57,93 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-09 14:35 MST - the refresh records whether each collected trap sample was sorted (Phase A: record and print), draft PR #46 / [Claude]
+
+- **Scope:** branch `feat/sort-status` from `038c105` (PR #45's merge), worktree
+  `_b1209/gb-sorted`, under `BATCH-2026-12-06-RULES.md`, `BATCH-2026-12-09-ADDENDUM.md` and
+  `GB-SORTED-BRIEF.md`. Four commits besides these notes: the record (`581de39`:
+  `R/helpers.R`, `manifest.json`); the review lines (`b52dca6`: `scripts/sort_review.R`,
+  `scripts/refresh_data.R`, `scripts/verify_bundle.R`, `.gitignore`); the tests (`27b3915`:
+  `scripts/test_sort_status.R`, `ci/test.sh`); the table's upload (`85c04af`: one step in
+  `.github/workflows/refresh-data.yml`; the token probe, the publish gate and the review
+  branch untouched). No file under `data/` or `data-sample/` changed: the trees are
+  `31a8ddd...` and `8bb07af...` on `038c105` and on the branch. No NEON request, no token.
+  R 4.5.2 on this Mac.
+- **The record (bundle schema 2):** `assemble_beetles()` keeps, beside the rows, the
+  attribute `sort_evidence`. It holds one row per collected trap sample (sampleID,
+  sampleCondition, samplingImpractical, cupStatus, lidStatus, fluidLevel and sampleFate,
+  where a column the download lacks is NA with one printed line, none for sampleFate; the
+  carabid, invertebrate bycatch, vertebrate and other `bet_sorting` rows it holds and how
+  many are pooled; `sort_status`; `trap_level_year`), the sampleType tally of every sorting
+  row before the carabid filter, the rows by join (sampleID; then plot, trap and date; then
+  plot and date for a row with no trapID, shared by every collected trap of the plot-bout)
+  and the rows that match no collected trap. The sampleType lists are one constant,
+  `BEETLE_SORT_TYPES`, matched lower-case and trimmed; a value in no list is printed with
+  its count and counts as none of the three. Each effort anchor gets its plot-bout's
+  `sort_status` (its best trap, in the order carabid, sorted_no_carabid, vertebrate_only,
+  none) and `trap_level_year`; catch rows hold NA. Attribute `bundle_schema` is 2; a bundle
+  without it reads as schema 1 and loads as today. `clean_beetle()` drops both attributes.
+- **A grain the brief did not describe:** the brief puts a status on each trap's effort
+  anchor; the bundle has one anchor per plot-bout (3 or 4 traps), and `verify_bundle.R`
+  refuses a second. The trap grain lives in the attribute and the anchor carries the
+  plot-bout's summary. The lead confirms it or picks another option before Phase B.
+- **Nothing reads it:** the no-change case in `scripts/test_sort_status.R` computes 26
+  results (site index, site-years, plot-bouts, rates, trap-nights, kept ratio, community,
+  taxon QA, seasonality twice, occupancy, accumulation, phenology, rank, trend, QC, five in
+  a date window, a two-site matrix, ordination, indicators, the species table) and the
+  Atlas feed from saved files. It computes them from the bundle without the record, as
+  built, and with the columns and the record scrambled: all identical. Three mutations
+  each fail it: the effort roster drops anchors whose status is none; `clean_beetle()`
+  keeps the record; a trap-level year changes the no-record rule.
+- **Dry run without NEON:** raw-shaped tables rebuilt from the 47 committed bundles, with
+  invented bycatch, vertebrate and condition values (shape and scale, not data), went
+  through `scripts/refresh_data.R` with a stand-in `loadByProduct()`: exit 0 in 8 s and 47
+  schema 2 bundles, each equal to the committed one once the two columns and two attributes
+  are removed. Rebuilt from them, `data/annual_signals.rds` has the committed bytes (md5
+  `593ff607...`), and the precomputed and search indexes the same content (their
+  fingerprints differ, as the bundle bytes do). `ci/local.sh` passed on that copy (verify,
+  boot, phone at 390 px). The 47 bundles grew from 422 KB to 710 KB on the invented values.
+- **Checks that fail on `038c105`:** all 11 cases of `scripts/test_sort_status.R` (the
+  brief's ten and the review case), run on `git archive 038c105` plus the test file: 11 of
+  11 FAIL.
+- **What a refresh prints**, at the end of `scripts/refresh_data.R` and in
+  `scripts/verify_bundle.R`, never a failure: the sampleType counts with values in no list
+  marked; the rows by join and the rows that match no collected trap (the first five
+  named); field columns the download lacks; collected traps by status; site-years with no
+  carabid and no sorted_no_carabid trap; trap-level site-years with more than 10% of traps
+  none; sampleCondition and samplingImpractical other than OK; DSNY 2013, OSBS 2013 and
+  YELL 2022 by name; the per site-year table. The table is also
+  `sort-status-by-site-year.csv` in the staging folder, kept 30 days as the run artifact
+  `ground-beetle-sort-status-<sha>`; a local refresh into `data/sites` writes
+  `refresh_sort_status.csv` at the repo root (ignored). The build job's run summary gets a
+  heading and three lines: the sampleType counts, the rows by join, the three named
+  site-years. On the committed bundles verify prints "none of the 47 site files carries it
+  (bundle schema 1); the next refresh adds it".
+- **Commands:** `Rscript --vanilla scripts/test_sort_status.R`,
+  `Rscript --vanilla scripts/verify_bundle.R`, the base run, three mutations and the dry run
+  in scratch, `node ci/manifest.mjs fix`,
+  `NODE_PATH="$(npm root -g)" BOOT_PORT=57924 bash ci/local.sh`.
+- **Local:** `ci/local.sh` passed (75 s): 11 of 11 sort cases, verify OK, boot ok, phone ok
+  (HARV 720 ms after Explore), manifest matches. CI run `48409377294` passed on `85c04af`
+  in 8 minutes: the 11 sort cases, verify with the schema 1 line, boot, the manifest.
+- **Seen, not changed:** `docs/SCIENCE-CONTRACT.md` still says the data cannot tell traps
+  that caught none from samples never sorted. That stays true while no rule reads the
+  record, and it is the sentence Phase B revisits.
+- **Not verified:** the sampleType spellings (only "carabid" and "other carabid", which
+  ecocomDP keeps as carabids, and the user guide's "invert bycatch" have a source; the rest
+  are guesses), the field column names and values, whether `bet_fielddata` has sampleFate,
+  how many sorting rows lack a sampleID, whether arrow-backed strings in a real download
+  save as plain vectors inside the record (arrow is not installed here), the real growth of
+  the bundles, the deployed app.
+- **Phase B is waiting on a refresh.** No rule reads the record. The first full refresh
+  after the merge, run by hand or the scheduled run on Saturday 2027-01-02 at 06:17 Phoenix,
+  prints the review and keeps the table; the lead reads both and decides Phase B.
+- **Next action:** the lead reviews draft PR #46 and the grain, merges or asks for a change,
+  then runs the refresh (`gh workflow run refresh-data.yml --repo
+  tgilbert14/NEON-Ground-Beetle-Tracker --ref main -f skip_download=false`) or waits for the
+  schedule. The run pushes `automation/ground-beetle-data-refresh`, never `main`, and a
+  person merges that.
+
 ## 2026-12-09 13:10 MST - "All sites" has a value of its own in the range picker; the heatmap note and r and p values fit a phone; dialogs give focus back, draft PR / [Claude]
 
 - **Scope:** branch `fix/range-all-sites` from `dc4c7bd` (PR #44's merge), worktree

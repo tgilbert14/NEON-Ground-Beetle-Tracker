@@ -171,6 +171,19 @@ jobs:
           mkdir -p "$GBT_SITE_OUT_DIR"
           Rscript --vanilla scripts/refresh_data.R
 
+      # The sort record's per-site-year table (scripts/refresh_data.R writes it in
+      # the staging directory). Only *.rds files are promoted below, so without
+      # this step the table would end with the runner. Review only: it is not
+      # part of the candidate and never reaches data/.
+      - name: Keep the sort record table for review
+        if: ${{ github.event.inputs.skip_download != 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ground-beetle-sort-status-${{ github.sha }}
+          path: ${{ runner.temp }}/ground-beetle-sites/sort-status-by-site-year.csv
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Promote the complete staged roster into the worktree
         if: ${{ github.event.inputs.skip_download != 'true' }}
         env:

@@ -9,6 +9,8 @@ rsconnect/
 
 # refresh script scratch log (the bundled data/ rds files ARE committed)
 refresh_data.log
+# the sort record table a local refresh into data/sites writes (scripts/refresh_data.R)
+refresh_sort_status.csv
 
 # stray stderr/stdout redirect artifacts from local debugging
 e.txt

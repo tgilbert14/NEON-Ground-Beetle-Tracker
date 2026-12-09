@@ -443,6 +443,10 @@ KEPT_RATIO_BAND <- c(0.8, 1.25)   # outside this band the 2023 note appears
 clean_beetle <- function(d) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
   d <- tibble::as_tibble(d)
+  # The sort record stays with the bundle file (bundle schema 2). The table the
+  # app computes on does not carry it, so no subset (a QC flag's rows) copies it.
+  attr(d, "sort_evidence") <- NULL
+  attr(d, "bundle_schema") <- NULL
   need <- c("siteID", "plotID", "collectDate", "taxonID", "scientificName",
             "taxonRank", "individualCount", "trapnights", "record_type",
             "traps_sampled", "effort_records", "effort_status")
@@ -1469,8 +1473,23 @@ beetle_qc_report <- function(d) {
 # record per trapID x plotID x collectDate; sampleCollected == "Y" distinguishes
 # a collected sample from an impractical/missed scheduled record. Exact duplicate
 # trap records collapse; conflicting effort for the same physical key fails closed.
+# .beetle_collected_traps() is the trap-grain step (one row per collected trap
+# sample, every field column kept); beetle_sort_evidence() reads it too.
 # ---------------------------------------------------------------------------
 build_beetle_effort <- function(raw) {
+  fd <- .beetle_collected_traps(raw)
+  fd %>%
+    dplyr::group_by(.data$siteID, .data$plotID, .data$collectDate) %>%
+    dplyr::summarise(
+      trapnights = sum(.data$.days),
+      traps_sampled = dplyr::n_distinct(.data$trapID),
+      effort_records = dplyr::n(),
+      .groups = "drop"
+    ) %>%
+    dplyr::arrange(.data$siteID, .data$collectDate, .data$plotID)
+}
+
+.beetle_collected_traps <- function(raw) {
   fd <- raw$bet_fielddata
   if (is.null(fd) || !nrow(fd)) stop("no bet_fielddata table in result")
   fd <- tibble::as_tibble(fd)
@@ -1499,17 +1518,245 @@ build_beetle_effort <- function(raw) {
   if (length(conflicting)) {
     stop(sprintf("%d physical trap opportunities have conflicting effort", length(conflicting)))
   }
-  fd <- fd[!duplicated(fd$.trap_key), , drop = FALSE]
+  fd[!duplicated(fd$.trap_key), , drop = FALSE]
+}
 
-  fd %>%
-    dplyr::group_by(.data$siteID, .data$plotID, .data$collectDate) %>%
-    dplyr::summarise(
-      trapnights = sum(.data$.days),
-      traps_sampled = dplyr::n_distinct(.data$trapID),
-      effort_records = dplyr::n(),
-      .groups = "drop"
-    ) %>%
-    dplyr::arrange(.data$siteID, .data$collectDate, .data$plotID)
+# ---------------------------------------------------------------------------
+# Was each collected trap sample sorted? (recorded and printed only: lead
+# decision 2026-12-09, Phase A)
+#
+# NEON sorts each collected pitfall sample into bet_sorting child rows by
+# sampleType: carabids, invertebrate bycatch and, on rows of their own, vertebrate
+# bycatch. From about 2015 every trap's invertebrate bycatch has its own row, so a
+# sample that was sorted and held no carabid still leaves one; before that (Rev D,
+# 2014) bycatch was pooled by plot and noted on paper, so a missing row says
+# nothing about 2013 and 2014. A sample with nothing in it is not described
+# anywhere; expect no row (user guide Rev G, protocol NEON.DOC.014050 Revs C to N,
+# read by the beetle specialist on 2026-12-09).
+#
+# beetle_sort_evidence() keeps one row per collected trap sample, the field
+# columns below, how many sorting rows of each kind it holds, and
+#   sort_status      carabid            any carabid-type row
+#                    sorted_no_carabid  no carabid row, at least one invertebrate
+#                                       bycatch row
+#                    vertebrate_only    vertebrate bycatch rows only
+#                    none               no sorting row of a listed type
+#   trap_level_year  the site-year holds at least one invertebrate bycatch row
+# assemble_beetles() keeps it on the bundle (attribute "sort_evidence") and writes
+# each plot-bout's status by the same rule onto its effort anchor. Nothing reads
+# them for a number: beetle_plot_bouts(), the no-record rule, the long-deployment
+# rule and every rate are as before (scripts/test_sort_status.R).
+#
+# The sampleType lists, matched lower-case and trimmed. The spellings were not
+# checked against a download (no data was pulled for this change): "carabid" and
+# "other carabid" are the values ecocomDP keeps as carabids, "invert bycatch" is
+# the user guide's, "common carabid" comes from this app's older test fixture, and
+# the rest are guesses. A value in no list is printed with its count and counts as
+# none of the three, so a misspelt list shows in the refresh log, not as data.
+BEETLE_SORT_TYPES <- list(
+  carabid        = c("carabid", "other carabid", "common carabid"),
+  invert_bycatch = c("invert bycatch", "invertebrate bycatch"),
+  vertebrate     = c("vert bycatch herp", "vert bycatch mam", "vert bycatch",
+                     "vertebrate bycatch")
+)
+# Field columns kept per collected trap. A column the download lacks is kept as
+# NA with one printed line naming it; sampleFate is kept only when the table has
+# it, so its absence prints nothing here (the refresh review counts it).
+BEETLE_SORT_FIELD_COLS <- c("sampleID", "sampleCondition", "samplingImpractical",
+                            "cupStatus", "lidStatus", "fluidLevel", "sampleFate")
+BEETLE_SORT_STATUSES <- c("carabid", "sorted_no_carabid", "vertebrate_only", "none")
+# The site bundle's layout. 1 (no "bundle_schema" attribute): catch rows and
+# plot-bout effort anchors. 2: also sort_status and trap_level_year on every
+# effort anchor and the "sort_evidence" attribute.
+BEETLE_BUNDLE_SCHEMA <- 2L
+beetle_bundle_schema <- function(b) {
+  v <- attr(b, "bundle_schema", exact = TRUE)
+  if (is.null(v)) 1L else as.integer(v)
+}
+
+# A plain character vector, never a deferred (ALTREP) string: refresh_data.R's
+# note on why a bundle must hold plain vectors applies to the evidence too.
+.plain_chr <- function(x) {
+  x <- as.character(x)
+  out <- rep(NA_character_, length(x))
+  if (length(x)) out[] <- x
+  out
+}
+.plain_df <- function(df) {
+  if (is.null(df) || !is.data.frame(df)) return(df)
+  for (nm in names(df)) {
+    col <- df[[nm]]
+    df[[nm]] <- if (inherits(col, "Date")) as.Date(substr(as.character(col), 1, 10))
+                else if (is.character(col) || is.factor(col)) .plain_chr(col)
+                else if (is.logical(col)) as.logical(col)
+                else if (is.integer(col)) as.integer(col)
+                else if (is.numeric(col)) as.numeric(col)
+                else col
+  }
+  as.data.frame(df, stringsAsFactors = FALSE)
+}
+
+.sort_type_class <- function(type) {
+  t <- tolower(trimws(as.character(type)))
+  out <- rep("unlisted", length(t))
+  for (k in names(BEETLE_SORT_TYPES)) out[t %in% BEETLE_SORT_TYPES[[k]]] <- k
+  out
+}
+
+beetle_sort_evidence <- function(raw) {
+  traps <- .beetle_collected_traps(raw)
+  ok <- function(x) !is.na(x) & nzchar(x)
+  missing <- setdiff(BEETLE_SORT_FIELD_COLS, names(traps))
+  for (col in setdiff(missing, "sampleFate"))
+    message(sprintf("bet_fielddata has no %s column; it is kept as NA", col))
+  for (col in missing) traps[[col]] <- NA_character_
+  for (col in BEETLE_SORT_FIELD_COLS) traps[[col]] <- trimws(.plain_chr(traps[[col]]))
+  traps <- traps[order(traps$siteID, traps$collectDate, traps$plotID, traps$trapID,
+                       method = "radix"), , drop = FALSE]
+  nt <- nrow(traps)
+  t_sid <- trimws(.plain_chr(traps$sampleID))
+  t_sid[!ok(t_sid)] <- NA_character_
+  t_date <- as.character(traps$collectDate)
+  t_key_t <- paste(traps$plotID, traps$trapID, t_date, sep = "|")
+  t_key_p <- paste(traps$plotID, t_date, sep = "|")
+  t_year <- as.integer(substr(t_date, 1, 4))
+
+  # Every field record, collected or not, to tell "a field row that is not a
+  # collected trap" from "no field row".
+  fd <- tibble::as_tibble(raw$bet_fielddata)
+  fcol <- function(col) if (col %in% names(fd)) trimws(.plain_chr(fd[[col]])) else rep(NA_character_, nrow(fd))
+  f_sid <- fcol("sampleID"); f_sid <- f_sid[ok(f_sid)]
+  f_date <- as.character(as.Date(substr(fcol("collectDate"), 1, 10)))
+  f_key_t <- paste(fcol("plotID"), fcol("trapID"), f_date, sep = "|")
+  f_key_p <- paste(fcol("plotID"), f_date, sep = "|")
+
+  # Every bet_sorting row, before the carabid filter.
+  srt <- raw$bet_sorting
+  srt <- if (is.null(srt) || !nrow(srt)) NULL else tibble::as_tibble(srt)
+  ns <- if (is.null(srt)) 0L else nrow(srt)
+  scol <- function(col) if (!is.null(srt) && col %in% names(srt)) trimws(.plain_chr(srt[[col]])) else rep(NA_character_, ns)
+  s_type <- tolower(scol("sampleType"))
+  cls <- .sort_type_class(s_type)
+  s_sid <- scol("sampleID"); s_plot <- scol("plotID"); s_trap <- scol("trapID")
+  s_site <- scol("siteID")
+  s_date <- as.Date(substr(scol("collectDate"), 1, 10))
+  s_key_t <- paste(s_plot, s_trap, as.character(s_date), sep = "|")
+  s_key_p <- paste(s_plot, as.character(s_date), sep = "|")
+
+  # Join on sampleID. A row with no usable sampleID (blank, or in no field record)
+  # falls back to plot, trap and date, then, when it has no trapID, to plot and
+  # date: a pooled plot record, shared by every collected trap of the plot-bout.
+  route <- rep(NA_character_, ns)
+  trap_hit <- rep(NA_integer_, ns)
+  sid_usable <- ok(s_sid) & s_sid %in% f_sid
+  h <- match(s_sid, t_sid, incomparables = NA)
+  r <- sid_usable & !is.na(h)
+  trap_hit[r] <- h[r]; route[r] <- "sampleID"
+  route[sid_usable & !r] <- "field_not_collected"
+  fb <- !sid_usable
+  can_t <- fb & ok(s_plot) & ok(s_trap) & !is.na(s_date)
+  h <- match(s_key_t, t_key_t); h[!can_t] <- NA_integer_
+  r <- !is.na(h)
+  trap_hit[r] <- h[r]; route[r] <- "plot_trap_date"
+  route[can_t & !r & s_key_t %in% f_key_t] <- "field_not_collected"
+  can_p <- fb & !ok(s_trap) & ok(s_plot) & !is.na(s_date)
+  pooled <- can_p & s_key_p %in% t_key_p
+  route[pooled] <- "plot_date"
+  route[can_p & !pooled & s_key_p %in% f_key_p] <- "field_not_collected"
+  route[is.na(route)] <- "no_field_row"
+
+  # Rows of each kind per collected trap: its own rows, plus every pooled row of
+  # its plot-bout (pooled_rows says how many of them are pooled).
+  kinds <- c(carabid = "carabid_rows", invert_bycatch = "bycatch_rows",
+             vertebrate = "vertebrate_rows", unlisted = "other_rows")
+  per_key <- function(keys) {
+    if (!length(keys)) return(integer(nt))
+    n <- tapply(rep(1L, length(keys)), keys, sum)
+    out <- as.integer(n[t_key_p]); out[is.na(out)] <- 0L; out
+  }
+  own <- !is.na(trap_hit)
+  for (k in names(kinds))
+    traps[[kinds[[k]]]] <- tabulate(trap_hit[own & cls == k], nbins = nt) +
+      per_key(s_key_p[pooled & cls == k])
+  traps$pooled_rows <- per_key(s_key_p[pooled])
+  traps$sort_status <- ifelse(traps$carabid_rows > 0, "carabid",
+                       ifelse(traps$bycatch_rows > 0, "sorted_no_carabid",
+                       ifelse(traps$vertebrate_rows > 0, "vertebrate_only", "none")))
+
+  # A trap-level year holds at least one invertebrate bycatch row: a matched row
+  # counts in its trap's site-year, any other in its own.
+  row_site <- s_site
+  row_year <- as.integer(format(s_date, "%Y"))
+  row_site[own] <- traps$siteID[trap_hit[own]]
+  row_year[own] <- t_year[trap_hit[own]]
+  hp <- match(s_key_p[pooled], t_key_p)
+  row_site[pooled] <- traps$siteID[hp]
+  row_year[pooled] <- t_year[hp]
+  by_years <- unique(paste(row_site, row_year, sep = "|")[cls == "invert_bycatch" &
+                                                           ok(row_site) & !is.na(row_year)])
+  traps$trap_level_year <- paste(traps$siteID, t_year, sep = "|") %in% by_years
+
+  traps <- .plain_df(traps[, c("siteID", "plotID", "trapID", "collectDate",
+                               BEETLE_SORT_FIELD_COLS, unname(kinds), "pooled_rows",
+                               "sort_status", "trap_level_year"), drop = FALSE])
+
+  # The sorting rows by sampleType, as published (lower-case, trimmed).
+  shown <- ifelse(ok(s_type), s_type, "(blank)")
+  types <- sort(unique(shown), method = "radix")
+  sample_types <- data.frame(
+    sampleType = types,
+    class = .sort_type_class(ifelse(types == "(blank)", NA_character_, types)),
+    rows = as.integer(vapply(types, function(t) sum(shown == t), numeric(1))),
+    in_catch = grepl("carabid", types),   # resolve_beetle_catches() keeps it
+    stringsAsFactors = FALSE)
+  unl <- sample_types[sample_types$class == "unlisted", , drop = FALSE]
+  if (nrow(unl))
+    message(sprintf("bet_sorting sampleType values in no list, counted as none of carabid, bycatch or vertebrate: %s",
+                    paste(sprintf("'%s' %d row%s", unl$sampleType, unl$rows,
+                                  ifelse(unl$rows == 1L, "", "s")), collapse = "; ")))
+
+  routes <- c("sampleID", "plot_trap_date", "plot_date", "field_not_collected", "no_field_row")
+  matching <- stats::setNames(vapply(routes, function(x) sum(route == x), integer(1)), routes)
+  lost <- route %in% c("field_not_collected", "no_field_row")
+  if (any(lost))
+    message(sprintf("%d bet_sorting row%s matched no collected trap: %d with no field row, %d whose field row is not a collected sample",
+                    sum(lost), if (sum(lost) == 1L) "" else "s",
+                    matching[["no_field_row"]], matching[["field_not_collected"]]))
+  unmatched <- .plain_df(data.frame(
+    siteID = s_site[lost], plotID = s_plot[lost], trapID = s_trap[lost],
+    collectDate = s_date[lost], sampleID = s_sid[lost], sampleType = s_type[lost],
+    route = route[lost], stringsAsFactors = FALSE))
+
+  # Each plot-bout's status by the same rule, for its effort anchor.
+  pb_key <- paste(traps$siteID, traps$plotID, as.character(traps$collectDate), sep = "|")
+  rank <- match(traps$sort_status, BEETLE_SORT_STATUSES)
+  best <- tapply(rank, pb_key, min)
+  tly <- tapply(traps$trap_level_year, pb_key, any)
+  plot_bouts <- data.frame(key = names(best), sort_status = BEETLE_SORT_STATUSES[as.integer(best)],
+                           trap_level_year = as.logical(tly[names(best)]),
+                           stringsAsFactors = FALSE)
+  list(traps = traps, sample_types = sample_types, matching = matching,
+       unmatched = unmatched, missing_columns = missing, plot_bouts = plot_bouts)
+}
+
+# Put the sort evidence on an assembled bundle: the two anchor columns and the
+# attributes. A failure here prints one line and leaves the bundle as it was
+# (bundle schema 1), so the sort record can never stop a refresh.
+.attach_sort_evidence <- function(out, raw) {
+  ev <- tryCatch(beetle_sort_evidence(raw), error = function(e) {
+    message(sprintf("sort status not recorded: %s", conditionMessage(e)))
+    NULL
+  })
+  if (is.null(ev)) return(out)
+  key <- paste(out$siteID, out$plotID, as.character(out$collectDate), sep = "|")
+  hit <- match(key, ev$plot_bouts$key)
+  anchor <- out$record_type == "effort"
+  out$sort_status <- ifelse(anchor, ev$plot_bouts$sort_status[hit], NA_character_)
+  out$trap_level_year <- ifelse(anchor, ev$plot_bouts$trap_level_year[hit], NA)
+  ev$plot_bouts <- NULL
+  attr(out, "sort_evidence") <- ev
+  attr(out, "bundle_schema") <- BEETLE_BUNDLE_SCHEMA
+  out
 }
 
 # resolve_beetle_catches() follows the published table relationships and preserves
@@ -1686,6 +1933,10 @@ resolve_beetle_catches <- function(raw) {
 #     change from 4 to 3 traps per plot. In 2023 NEON cut sampling from 10 plots
 #     to 6, and the plots it kept can catch more or fewer beetles than the old
 #     set, so the 2023 value is not directly comparable with earlier years.
+#  4. the sort record (beetle_sort_evidence()): whether each collected trap
+#     sample was sorted, kept beside the rows (attribute "sort_evidence", bundle
+#     schema 2) with each plot-bout's sort_status and trap_level_year on its
+#     effort anchor. No number reads them.
 #
 # Defensive about column names (NEON renames tables occasionally); a maintainer
 # should confirm names once with names(loadByProduct(...)). Used by both the
@@ -1730,7 +1981,7 @@ assemble_beetles <- function(raw) {
     dplyr::arrange(.data$siteID, .data$collectDate, .data$plotID,
                    dplyr::desc(.data$record_type), .data$scientificName)
   out$source <- "neon"
-  tibble::as_tibble(out)
+  .attach_sort_evidence(tibble::as_tibble(out), raw)
 }
 
 # ---------------------------------------------------------------------------

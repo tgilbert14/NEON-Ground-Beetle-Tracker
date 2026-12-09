@@ -24,6 +24,14 @@
 #   - data/release.rds (release tag, generation date, DOI, citation, data-through
 #     date) is written by scripts/record_release.R after the bundle is complete.
 #
+# The sort record (R/helpers.R beetle_sort_evidence(), lead decision 2026-12-09,
+# Phase A): each bundle keeps whether each collected trap sample was sorted. At
+# the end this script prints the review lines (scripts/sort_review.R), writes the
+# per-site-year table to sort-status-by-site-year.csv in the output folder (a
+# repo-root refresh_sort_status.csv when the output folder is data/sites, or
+# GBT_SORT_REVIEW_CSV), and adds three lines to GITHUB_STEP_SUMMARY when it is
+# set. No number in the app reads the record yet.
+#
 # Verify table/column names once before a full run:
 #   names(neonUtilities::loadByProduct("DP1.10022.001", site="KONZ",
 #         startdate="2018-05", enddate="2018-09", check.size="F"))
@@ -76,6 +84,10 @@ for (s in sites) {
   # and is saved; only a table with neither effort nor catch rows is skipped (and
   # then fails the roster check below).
   if (is.null(d) || !nrow(d)) { cat(sprintf("    no effort or catch rows for %s\n", s)); next }
+  ev <- attr(d, "sort_evidence", exact = TRUE)
+  schema <- attr(d, "bundle_schema", exact = TRUE)
+  if (is.null(ev))
+    cat(sprintf("::warning title=Sort record missing::%s was saved without the sort record of its traps (bundle schema 1); its numbers are unaffected.\n", s))
 
   # Materialize EVERY column to a plain base vector before save. assemble_beetles()
   # returns arrow/ALTREP-backed columns: a cold readRDS() + bulk access (nrow/names)
@@ -97,7 +109,15 @@ for (s in sites) {
       else if (is.character(col) || is.factor(col)) as.character(col)
       else col[seq_along(col)]
   }
-  saveRDS(tibble::as_tibble(d), out, version = 2, compress = "xz")
+  d <- tibble::as_tibble(d)
+  # The sort record rides beside the rows as attributes; its tables are plain
+  # vectors too (.plain_df), set again after the coercion above.
+  if (!is.null(ev)) {
+    for (part in c("traps", "sample_types", "unmatched")) ev[[part]] <- .plain_df(ev[[part]])
+    attr(d, "sort_evidence") <- ev
+    attr(d, "bundle_schema") <- schema
+  }
+  saveRDS(d, out, version = 2, compress = "xz")
   cat(sprintf("    saved %s: %d rows, %d species, %.2f MB\n",
               s, nrow(d), dplyr::n_distinct(d$scientificName), file.size(out)/1e6))
 }
@@ -120,8 +140,10 @@ if (!identical(built_sites, expected_sites)) {
 # a site whose valid sampled opportunities caught no Carabidae is a real
 # sampled-zero site, not a failed download.
 no_effort <- character(0)
+sort_ev <- list()
 for (s in built_sites) {
   b <- readRDS(file.path(out_dir, paste0(s, ".rds")))
+  sort_ev[s] <- list(attr(b, "sort_evidence", exact = TRUE))
   rt <- if ("record_type" %in% names(b)) as.character(b$record_type) else character(0)
   if (!any(rt == "effort", na.rm = TRUE)) no_effort <- c(no_effort, s)
   else if (!any(rt == "catch", na.rm = TRUE))
@@ -132,6 +154,22 @@ if (length(no_effort)) {
     "Site files without explicit effort anchors: [%s]; keeping the committed bundle untouched.",
     paste(no_effort, collapse = ",")))
 }
+
+# ---- sort record review (printed, never a failure) ------------------------
+tryCatch({
+  source("scripts/sort_review.R")
+  sort_rv <- sort_review_collect(sort_ev, built_sites)
+  cat("\n"); writeLines(sort_review_lines(sort_rv))
+  csv <- Sys.getenv("GBT_SORT_REVIEW_CSV", unset = "")
+  if (!nzchar(csv))
+    csv <- if (identical(normalizePath(out_dir, mustWork = FALSE), normalizePath("data/sites", mustWork = FALSE)))
+      "refresh_sort_status.csv" else file.path(out_dir, SORT_REVIEW_CSV_NAME)
+  sort_review_write_csv(sort_rv, csv)
+  cat(sprintf("Per site-year sort table written to %s\n", csv))
+  summary_file <- Sys.getenv("GITHUB_STEP_SUMMARY", unset = "")
+  if (nzchar(summary_file))
+    cat(sort_review_summary(sort_rv), file = summary_file, sep = "\n", append = TRUE)
+}, error = function(e) cat(sprintf("::warning title=Sort record review::not printed: %s\n", conditionMessage(e))))
 
 if (build_only) {
   cat("Validated staged site roster; derived indexes and manifest are rebuilt after promotion.\n")
