@@ -1075,9 +1075,16 @@ function(input, output, session) {
     yrs <- suppressWarnings(range(d$year, na.rm = TRUE))
     # the subtitle rides ON the figure (survives a screenshot) so a pooled cell
     # is never mistaken for a single year; shading is anchored at 0 but its top
-    # is per-site (this site's busiest cell), noted in the info-pop.
+    # is per-site (this site's busiest cell), noted in the info-pop. It is the
+    # chart's title, placed from the figure's own left edge (xref "container"):
+    # as an annotation at the plot area's left edge it began after the species
+    # names and ran 83 px off a 390 px screen. On two lines at 11 px it fits the
+    # 204 px chart of a 320 px screen. plotly draws a two-line title one line
+    # higher than a one-line one, so pad t = 14 keeps its top inside the figure,
+    # and a top margin of 72 keeps it clear of the month labels, which a phone
+    # turns upright. Title automargin is off: it moves a two-line title up again.
     sub <- if (all(is.finite(yrs)))
-      sprintf("monthly avg /100 trap-nights · %s pooled",
+      sprintf("monthly avg /100 trap-nights<br>%s pooled",
               if (yrs[1] == yrs[2]) yrs[1] else paste0(yrs[1], "\U2013", yrs[2]))
       else "monthly avg /100 trap-nights"
     plot_ly(x = pm$months, y = pm$species, z = pm$z, type = "heatmap",
@@ -1087,10 +1094,10 @@ function(input, output, session) {
       plotly_theme(legend = FALSE) %>%
       plotly::layout(xaxis = list(title = "", side = "top", tickfont = list(size = 11)),
                      yaxis = list(title = "", automargin = TRUE, autorange = "reversed"),
-                     margin = list(l = 10, t = 58),
-                     annotations = list(list(text = sub, x = 0, y = 1.12, xref = "paper", yref = "paper",
-                       xanchor = "left", showarrow = FALSE,
-                       font = list(size = 11, color = if (dark) "#9fb0a6" else "#6b7a89"))))
+                     margin = list(l = 10, t = 72),
+                     title = list(text = sub, x = 0, xref = "container", xanchor = "left",
+                       y = 1, yref = "container", yanchor = "top",
+                       pad = list(l = 4, t = 14), font = list(size = 11, color = if (dark) "#9fb0a6" else "#6b7a89")))
   })
 
   # ---- rank-abundance (Whittaker): the dominance/evenness shape -------------
