@@ -61,13 +61,14 @@ below is retained as historical starting evidence, not current release state.
 
 - **Scope:** branch `fix/range-all-sites` from `dc4c7bd` (PR #44's merge), worktree
   `_b1209/gb-range`, under `BATCH-2026-12-06-RULES.md`, `BATCH-2026-12-09-ADDENDUM.md`,
-  `GB-RANGE-BRIEF.md` and the lead's `DIALOG-FOCUS-BRIEF.md` with its template note. Four
-  commits, then this entry: the range picker (`877f8bd`: `global.R`, `ui.R`, `server.R`,
+  `GB-RANGE-BRIEF.md` and the lead's `DIALOG-FOCUS-BRIEF.md` with its template note. Five
+  commits besides this entry: the range picker (`877f8bd`: `global.R`, `ui.R`, `server.R`,
   case (x) in `scripts/test_server_restore.R`); the heatmap note (`127fbef`, `server.R`); r
   and p on one line (`27e4fe7`: `server.R`, `scripts/test_helpers.R`); dialog focus
   (`1f9a930`: `www/dialog-focus.js`, `ui.R`, the digest lists in `global.R` and
-  `scripts/build_digest.sh`, `ci/phone.mjs`, `ci/README.md`, `ci/app.conf`, `README.md`).
-  Each carries `manifest.json` (119 files). Data files, workflows, the release and the
+  `scripts/build_digest.sh`, `ci/phone.mjs`, `ci/README.md`, `ci/app.conf`, `README.md`),
+  then the block's version 4 and the template's version 2 (`046869d`). Each carries
+  `manifest.json` (119 files). Data files, workflows, the release and the
   Driver artifacts are unchanged: `data/annual_signals.rds`, `data/precomputed.rds` and
   `data/search_index.rds` are `cmp`-identical to `dc4c7bd` (md5 `593ff607...`,
   `50a0af7b...`, `6c649b3a...`). No NEON request, no token. R 4.5.2 on this Mac;
@@ -108,13 +109,17 @@ below is retained as historical starting evidence, not current release state.
   and the About tab); About this site (the picker popup's button); Records for a species (a
   community bar); a site-year community (an ordination point); This site's climate driver
   (`#climDetail`); Methods & sources (`#methodsModalBtn`). `www/dialog-focus.js` is the
-  suite's block, version 3 (md5 `338865f7e26cdabb3a69d02cb55c52fc`), loaded after
-  `pincards.js`. At 1440 px focus is back on `#help`, the sampled link, the popup's About
+  suite's block, version 4 (md5 `8f62d373fa194fc91c31a124a2ef33ed`), loaded after
+  `pincards.js`; `ci/phone.mjs` is the template's version 2 (md5 `e36cabf3...`). At 1440
+  px focus is back on `#help`, the sampled link, the popup's About
   button, `#climDetail` and `#methodsModalBtn` after Escape and after each dialog's own
   close button, and one Tab goes on to the next control; on `dc4c7bd` it is on BODY each
-  time and Tab goes to "Skip to main content". With no opener (the first visit, a chart mark
-  with nothing focused) focus stays on BODY; a chart mark clicked while a tab link held
-  focus gives focus back to that tab link. The About dialog's "Explore this site's data"
+  time and Tab goes to "Skip to main content". With no opener (the first visit, a chart
+  mark) focus stays on BODY. Check 5d: with "change site" focused from the keyboard and the
+  page scrolled down, a community bar or an ordination point dialog leaves the page where it
+  was (326 and 1267 px at 1440 px, 943 and 1814 px at 390 px) with focus on BODY, as on
+  `dc4c7bd`; version 3 sent focus back to "change site" and the page to 306, 63, 52 and
+  205 px. The About dialog's "Explore this site's data"
   button removes its own opener with the popup: focus on BODY, no console error. No dialog
   opens from inside a dialog; a stand-in (the sampled dialog sent while the climate dialog
   is open) leaves the page at `overflow: hidden` and a wheel moves it 0 px on `dc4c7bd`,
@@ -134,9 +139,10 @@ below is retained as historical starting evidence, not current release state.
   statistics, dialogs by hand), `stat-sentences.R` (every `renderUI` output at 46 sites in
   `testServer`), two mutation harnesses, `node ci/manifest.mjs fix`,
   `NODE_PATH="$(npm root -g)" BOOT_PORT=7954 bash ci/local.sh`.
-- **Local:** `ci/local.sh` passed (78 s): boot ok; phone ok (HARV 720 ms after Explore,
-  focus back on `#methodsModalBtn` and `#climDetail` after Escape and Close at 1440 px and on
-  `#methodsModalBtn` at 390 px); manifest 119 files match.
+- **Local:** `ci/local.sh` passed (85 s, with version 4): boot ok; phone ok (HARV 713 ms
+  after Explore, focus back on `#methodsModalBtn` and `#climDetail` after Escape and Close
+  at 1440 px and on `#methodsModalBtn` at 390 px); manifest 119 files match. CI run
+  `48396012847` passed on `e51e6ce`, before version 4.
 - **Seen, not changed:** the help dialog has no Close button in a footer (its own button is
   "Pick a site"), so the template's Close pass cannot run on it and it is not in
   `DIALOG_OPENERS`. The driver scan's sub line breaks "p ≥ 0.05" at 390 px at 4 of 4
