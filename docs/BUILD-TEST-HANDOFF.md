@@ -57,6 +57,72 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
+## 2026-12-15 17:46 MST - partial seasons in the Atlas feed, one cleaning step for a live download, the 2026-12-15 climate layer, draft PR from `feat/partial-season` / [Claude]
+
+- **Scope:** branch `feat/partial-season` from `fbd9df3` (PR #46's merge), worktree
+  `_b1215/gb`, under `BATCH-2026-12-06-RULES.md` and `BATCH-2026-12-15-BRIEF.md`. Commits
+  besides these notes: the climate layer (`b363d32`: `R/climate.R` and
+  `scripts/test_climate.R` byte copies, md5 `846fe21e...` and `7d518b0a...`, and the driver
+  scan's "shuffle test p >= 0.05" line through `climate_nbsp()`); the partial-season rule
+  (`c89f3a9`); the data zip and the docs (`8933dba`); the live-download cleaning
+  (`3984780`). No NEON request, no token. R 4.5.2 on this Mac.
+- **Climate layer:** at 320, 375 and 390 px on SRER, JORN and DSNY (every tab, the About
+  and driver dialogs), 3 of 51 r and p statistics split across lines on `fbd9df3` (all the
+  driver scan's "p >= 0.05" at 390 px) and 0 of 51 on the branch; HEAL adds 9, none split.
+  Its check in `scripts/test_helpers.R` fails on `fbd9df3`.
+- **Partial seasons (lead decision 2026-12-15):** `beetle_season_calendar()` is the one
+  calendar the trend's season check and the feed read (the trend objects of all 47 sites
+  are identical before and after). `beetle_partial_season()` marks a year with a rate and
+  no trap-nights in a core month, gives the share of the usual season missed (median over
+  the site's full-season years, a skipped month 0; over every calendar year where no year
+  is full) and makes the feed row thin at a share of 0.5 or more. In
+  `data/annual_signals.rds` 11 `thin` cells, 160 `note` cells and `thin_rule` change; no
+  value or effort; md5 `593ff607...` to `f217e4ec...`, two builds the same bytes. 90
+  site-years lack a core month: 10 have no rate, 80 are partial (21 thin already, 59
+  tested at 33 sites, 57 at 32 without PUUM). Newly thin: DELA 2017 (0.52), HEAL 2015
+  (0.68), KONZ 2015 (0.50 exactly), TOOL 2020 (0.54), UKFS 2015 (0.59), WREF 2020 (0.60).
+  Tested `beetle_activity` site-years 356 to 350 (351 to 345 without PUUM).
+- **A choice the brief left open:** the 10 site-years with no rate also lack a core month.
+  They are not judged (no partial note), as the trend's season check does not judge them,
+  and "no Jul bout" would be false of DSNY 2013, which had July to September bouts with no
+  carabid. The brief's counts hold either way; judging them would add 20 notes, no flag.
+- **Driver card:** moves at the six sites only, none of which states a driver, so no card
+  line changes; their tried drivers lose a year (WREF falls to 5, under the floor). JORN
+  (n 8, r -0.19, p 0.65) and SRER (n 7, r -0.22, p 0.59) do not move. In a browser at 390
+  and 1440 px HEAL's dialog lists "2015 (partial season: no Jun, Jul bout; 68% of the usual
+  season's trap-nights missed)" over 8 pairs (9 on `fbd9df3`); JORN and SRER read as on
+  `fbd9df3`; no console error, no page overflow.
+- **Exports:** the data zip's `effort_by_year.csv` gains `partial_season`,
+  `core_months_missed` and `season_share_missed`, and its README states the rule. Saved
+  through the app for HEAL: 2015 TRUE, "Jun, Jul", 0.684. The modal and the PDF keep
+  their table.
+- **Live download:** `fetch_neon_beetles()` returned `assemble_beetles()` output as it
+  came. Run on `fbd9df3` with a stand-in loader, the live table lacked date, year, ym,
+  mon, species_level and scientificName_verbatim, kept a subspecies apart, had no source
+  tag and kept the sort record. Now the refresh's plain-column loop is
+  `beetle_plain_columns()` in `R/helpers.R` (the 47 bundles are identical under the old
+  loop and the new function), used by `scripts/refresh_data.R` and the live path, and
+  `load_site_bundle()` and `fetch_neon_beetles()` both end in `beetle_site_table()`.
+  `scripts/test_live_load.R` feeds one made-up download through both paths and requires
+  identical tables.
+- **Checks that fail on the old code:** `scripts/test_annual_signals.R`,
+  `scripts/test_helpers.R`, `scripts/test_live_load.R` and `scripts/verify_bundle.R` fail
+  on `fbd9df3`; the partial-season checks also fail on the boundary as `>`, with no
+  fallback, with no-rate years judged and with one note dropped; the export checks fail
+  on `c89f3a9`'s `server.R` and `R/sampling_notes.R`.
+- **Commands:** `Rscript --vanilla scripts/build_annual_signals.R`, the four test files,
+  `Rscript --vanilla scripts/verify_bundle.R`, `node ci/manifest.mjs fix`,
+  `NODE_PATH="$(npm root -g)" BOOT_PORT=8712 bash ci/local.sh` (passed, 88 s: verify, boot,
+  phone at 390 px, manifest).
+- **The refresh candidate:** run `49678623048` finished green and left `a320e02` on
+  `automation/ground-beetle-data-refresh` (47 bundles, both indexes, the manifest; not the
+  feed). Read only, in scratch: on its bundles this branch's feed has the same bytes and
+  the tests, the index drift check and verify pass. Whichever merges second reruns
+  `node ci/manifest.mjs fix`.
+- **Not verified:** a real live download (no NEON request), the deployed app, the Atlas
+  reading the new thin rows.
+- **Next action:** the lead reviews the draft PR, including the no-rate choice above.
+
 ## 2026-12-09 14:35 MST - the refresh records whether each collected trap sample was sorted (Phase A: record and print), draft PR #46 / [Claude]
 
 - **Scope:** branch `feat/sort-status` from `038c105` (PR #45's merge), worktree
