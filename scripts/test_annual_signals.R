@@ -71,18 +71,7 @@ sorting <- data.frame(
 raw <- list(bet_fielddata = field, bet_sorting = sorting)
 
 # Write the bundle as scripts/refresh_data.R does: plain columns, a Date column.
-as_bundle <- function(raw) {
-  bundle <- assemble_beetles(raw)
-  for (nm in names(bundle)) {
-    col <- bundle[[nm]]
-    bundle[[nm]] <-
-      if (nm == "collectDate") as.Date(substr(as.character(col), 1, 10))
-      else if (nm %in% c("individualCount", "trapnights", "traps_sampled", "effort_records")) as.numeric(as.character(col))
-      else if (is.character(col) || is.factor(col)) as.character(col)
-      else col
-  }
-  bundle
-}
+as_bundle <- function(raw) beetle_plain_columns(assemble_beetles(raw))
 bundle <- as_bundle(raw)
 site_dir <- file.path(tempfile("gbt-signals-"), "sites")
 dir.create(site_dir, recursive = TRUE)

@@ -95,16 +95,24 @@ BEETLE_DEMO <- local({
   tibble::as_tibble(d)
 })
 
+# One load step for a site's table however it arrives: a bundle file, the demo
+# CSV or a live download (fetch_neon_beetles()). clean_beetle() adds the date
+# columns, keeps only catch rows and valid effort anchors and merges species keys;
+# the source tag says where the rows came from. NULL when no row is left.
+beetle_site_table <- function(d, source) {
+  d <- clean_beetle(d)
+  if (!is.null(d)) attr(d, "source") <- source
+  d
+}
+
 # Read a site's bundle (real first, then demo), tagged with its source.
 load_site_bundle <- function(site) {
   if (is.null(site) || site == "") return(NULL)
   f <- file.path(SITE_DIR, paste0(site, ".rds"))
-  if (file.exists(f)) {
-    d <- clean_beetle(readRDS(f)); attr(d, "source") <- "neon"; return(d)
-  }
+  if (file.exists(f)) return(beetle_site_table(readRDS(f), "neon"))
   if (!is.null(BEETLE_DEMO) && "siteID" %in% names(BEETLE_DEMO)) {
     sub <- BEETLE_DEMO[BEETLE_DEMO$siteID == site, , drop = FALSE]
-    if (nrow(sub)) { d <- clean_beetle(sub); attr(d, "source") <- "demo"; return(d) }
+    if (nrow(sub)) return(beetle_site_table(sub, "demo"))
   }
   NULL
 }
@@ -388,16 +396,22 @@ range_species <- function(x, species = SPECIES_SITES$scientificName) {
 # ---- live NEON fetch (optional) -------------------------------------------
 # Pulls DP1.10022.001, reconciles parataxonomist with authoritative expert IDs,
 # and normalises to the app's long schema (one row per plot/bout/species).
-fetch_neon_beetles <- function(site, start_date, end_date) {
-  if (!requireNamespace(.NEON_PKG, quietly = TRUE))
-    stop("Live NEON download needs the neonUtilities package, which isn't in this build.")
-  loadByProduct <- get("loadByProduct", envir = asNamespace(.NEON_PKG))
-  raw <- loadByProduct(dpID = NEON_DPID, site = site,
-                       startdate = format(as.Date(start_date), "%Y-%m"),
-                       enddate   = format(as.Date(end_date), "%Y-%m"),
-                       package = "basic", check.size = "F",
-                       token = Sys.getenv("NEON_TOKEN", unset = ""))
-  assemble_beetles(raw)   # see scripts/refresh_data.R for the shared assembler
+# A live download is cleaned as a bundled site is: assemble_beetles(), the plain
+# columns scripts/refresh_data.R writes (beetle_plain_columns()), then the load
+# step every bundle takes (beetle_site_table()). `loader` stands in for
+# neonUtilities::loadByProduct in scripts/test_live_load.R, which never calls NEON.
+fetch_neon_beetles <- function(site, start_date, end_date, loader = NULL) {
+  if (is.null(loader)) {
+    if (!requireNamespace(.NEON_PKG, quietly = TRUE))
+      stop("Live NEON download needs the neonUtilities package, which isn't in this build.")
+    loader <- get("loadByProduct", envir = asNamespace(.NEON_PKG))
+  }
+  raw <- loader(dpID = NEON_DPID, site = site,
+                startdate = format(as.Date(start_date), "%Y-%m"),
+                enddate   = format(as.Date(end_date), "%Y-%m"),
+                package = "basic", check.size = "F",
+                token = Sys.getenv("NEON_TOKEN", unset = ""))
+  beetle_site_table(beetle_plain_columns(assemble_beetles(raw)), "neon")
 }
 
 # ---- theme (Desert Data Labs DESERT-NIGHT house style) --------------------

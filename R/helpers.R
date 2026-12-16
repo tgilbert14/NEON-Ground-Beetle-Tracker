@@ -523,6 +523,32 @@ kept_plot_ratio <- function(d, years = 2017:2022, kept_year = 2023L) {
 }
 KEPT_RATIO_BAND <- c(0.8, 1.25)   # outside this band the 2023 note appears
 
+# Every column of an assembled site table as a plain base vector: the step
+# scripts/refresh_data.R takes before it writes a bundle, and the one a live
+# download takes before it is read (fetch_neon_beetles() in global.R), so a site
+# is cleaned the same way however it arrives. assemble_beetles() returns
+# arrow/ALTREP-backed columns: a cold readRDS() + bulk access (nrow/names) on
+# those deferred-string columns segfaults a vanilla Rscript (exit 139), and
+# `col[seq_along(col)]` does NOT force a deferred string; it stays an ALTREP
+# promise. Coerce by TYPE: as.character() collapses every string column to a real
+# CHARSXP vector, as.Date() gives collectDate a true Date class whatever class it
+# arrives in, and as.numeric() realizes the count/effort columns. The sort
+# record's attributes are the refresh's to carry; clean_beetle() drops them.
+beetle_plain_columns <- function(d) {
+  if (is.null(d)) return(NULL)
+  num_cols <- intersect(c("individualCount", "trapnights", "traps_sampled",
+                          "effort_records"), names(d))
+  for (nm in names(d)) {
+    col <- d[[nm]]
+    d[[nm]] <-
+      if (nm == "collectDate") as.Date(substr(as.character(col), 1, 10))
+      else if (nm %in% num_cols) as.numeric(as.character(col))
+      else if (is.character(col) || is.factor(col)) as.character(col)
+      else col[seq_along(col)]
+  }
+  tibble::as_tibble(d)
+}
+
 # Normalise a raw/bundled beetle table into the columns the app leans on.
 clean_beetle <- function(d) {
   if (is.null(d) || nrow(d) == 0) return(NULL)
