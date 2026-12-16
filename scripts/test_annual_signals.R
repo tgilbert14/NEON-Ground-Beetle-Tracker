@@ -237,7 +237,7 @@ assert(identical(attr(ps, "core"), 6:8) && identical(ps$year, 2015:2019) &&
 sig_s <- build_annual_signals("SEAS")
 act_s <- sig_s[sig_s$signal == "beetle_activity", ]
 rich_s <- sig_s[sig_s$signal == "beetle_richness_rare", ]
-part18 <- "partial season: no Aug bout (50% of the usual season's trap-nights missed)"
+part18 <- "partial season: no Aug bout; 50% of the usual season's trap-nights missed"
 assert(isTRUE(act_s$thin[act_s$year == 2018L]) && isTRUE(abs(act_s$value[act_s$year == 2018L] - 1) < 1e-9) &&
          act_s$effort[act_s$year == 2018L] == 100 &&
          identical(act_s$note[act_s$year == 2018L], paste0(part18, "; ", trap)),

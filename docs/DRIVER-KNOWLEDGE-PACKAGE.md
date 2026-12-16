@@ -443,3 +443,40 @@ What changed for Driver use:
   `identical()` check then fails on the attribute, not on a number.
 
 Driver decision for this addendum: **`NONE`**. No Driver artifact byte changed.
+
+## 2026-12-15 MST - partial-season addendum (`feat/partial-season` draft PR)
+
+What changed for Driver use (the lead's decision of 2026-12-15, from the beetle
+specialist's review):
+
+- **A partial season that missed half the usual season is thin in the feed.** A year
+  with a rate and no trap-nights in a core month (a month with trap-nights in at least
+  75% of the site's years, the calendar the trend's season check reads) is a partial
+  season. When its missed months usually hold at least half the season's trap-nights,
+  the row is thin and keeps its value. Six tested site-years become thin: DELA 2017,
+  HEAL 2015, KONZ 2015 (exactly half), TOOL 2020, UKFS 2015 and WREF 2020, on both
+  signals where the richness row was not thin already (HEAL 2015's was). Tested
+  `beetle_activity` site-years go from 356 to 350, 351 to 345 without PUUM.
+- **Every partial season is named.** The 80 partial site-years with a rate carry
+  "partial season: no Jun, Jul bout" on both signals, and the six add the share of the
+  usual season's trap-nights missed. The 10 site-years with no rate keep their own
+  reason. In `data/annual_signals.rds` 11 `thin` cells, 160 `note` cells and the
+  `thin_rule` attribute change; `value`, `effort` and every other attribute do not
+  (md5 `593ff607...` to `f217e4ec...`).
+- **How to read it.** A reader that tests a year against its own weather leaves out
+  the thin rows, now including these six, as this app's climate card does. Its rows
+  move at those six sites only, none of which states a weather driver for ground
+  beetles, so no card line changes; the tried drivers in the detail dialog lose a
+  year each (WREF falls to 5, under the card's 6-year floor). JORN (n 8, r -0.19,
+  p 0.65) and SRER (n 7, r -0.22, p 0.59) do not move. A reader that needs like-for-like seasons, such as a trend, leaves out
+  every row whose note names a partial season, as this app's trend check does.
+- **Why the two differ.** A year that missed a small part of its season reads close
+  to its full-season rate (a median factor of 1.07 over the 53 tested partial years
+  that missed under half, against a typical spread of 1.5 between a site's years);
+  the six that missed half or more move by 0.28 to 1.27. `docs/SCIENCE-CONTRACT.md`
+  holds the numbers.
+
+Driver decision for this addendum: **`NONE`** beyond the 2026-10-21 addendum, which
+stands (`CONTEXT` for composition and richness, `HOLD` for any annual series that
+includes 2023). The feed is ready for the Atlas session; its switch should read a
+commit that carries this change. No Driver artifact byte changed.

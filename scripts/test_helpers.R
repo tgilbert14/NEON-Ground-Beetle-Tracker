@@ -598,7 +598,7 @@ assert(!any(act$value[!act$thin] %in% 0),
 # rate and are not judged; of the other 80, 21 were thin already and 59 were
 # tested at 33 sites. Six of those 59 become thin; their values do not change.
 # These checks fail on main fbd9df3, whose feed has no partial-season note.
-part_rows <- list()
+part_rows <- list(); part_in <- list()
 for (s in sort(unique(act$site))) {
   pd <- real_site(s)
   psy <- beetle_site_years(pd)
@@ -608,6 +608,7 @@ for (s in sort(unique(act$site))) {
   # One rule: the trend's season check finds the same partial years.
   assert(identical(ps$partial[judged], ptr$partial[match(ps$year[judged], ptr$year)]),
          sprintf("%s: the feed's partial seasons are the trend's season-check partial years", s))
+  part_in[[s]] <- list(sy = psy, ps = ps)
   cal <- beetle_season_calendar(pd)
   lacks <- vapply(ps$year, function(y) length(setdiff(cal$core, cal$months$mon[cal$months$year == y])) > 0, logical(1))
   part_rows[[s]] <- cbind(site = s, ps, sy_thin = psy$thin, unavailable = psy$unavailable, lacks_core = lacks,
@@ -635,7 +636,7 @@ assert(all(mapply(said, act$note[fa_i], pr$note)) && all(mapply(said, rr$note[fr
 k15 <- pr[pr$site == "KONZ" & pr$year == 2015L, ]
 h15 <- act[act$site == "HEAL" & act$year == 2015L, ]
 assert(identical(k15$season_share_missed, 0.5) && isTRUE(k15$season_thin) &&
-         identical(h15$note, "partial season: no Jun, Jul bout (68% of the usual season's trap-nights missed)") &&
+         identical(h15$note, "partial season: no Jun, Jul bout; 68% of the usual season's trap-nights missed") &&
          isTRUE(h15$thin) && near(h15$value, pr$cpn[pr$site == "HEAL" & pr$year == 2015L], 1e-6),
        "KONZ 2015 misses exactly half the usual season and is thin; HEAL 2015 says so and keeps its value (1.27)")
 assert(all(abs(act$value[fa_i] - pr$cpn) <= 1e-6, na.rm = TRUE) && identical(is.na(act$value[fa_i]), is.na(pr$cpn)),
@@ -646,6 +647,25 @@ assert(sum(!act$thin & is.finite(act$value)) == 350L && sum(!act$thin & is.finit
 # Sampling notes: every label at most 40 characters, every text one sentence of
 # at most 30 words, no em dash, and the measured rows follow the bundle.
 source("R/sampling_notes.R")
+# The data zip's effort table gives the partial seasons too, so the card's and
+# the feed's years can be read from it: they leave out a year whose status is
+# not ok or that missed at least half the usual season.
+for (s in names(part_in)) {
+  eb_p <- effort_by_year(part_in[[s]]$sy, s, part_in[[s]]$ps)
+  fa_s <- act[act$site == s, , drop = FALSE]
+  eb_k <- match(fa_s$year, eb_p$year)
+  assert(identical(fa_s$thin, eb_p$status[eb_k] != "ok" | eb_p$season_share_missed[eb_k] %in% NA |
+                     eb_p$season_share_missed[eb_k] >= THIN_EFFORT_SHARE) &&
+           identical(eb_p$partial_season[eb_k], part_in[[s]]$ps$partial[match(fa_s$year, part_in[[s]]$ps$year)]),
+         sprintf("%s: effort_by_year.csv gives the feed's thin years from status and season_share_missed", s))
+}
+heal_eb <- effort_by_year(part_in$HEAL$sy, "HEAL", part_in$HEAL$ps)
+assert(identical(heal_eb$core_months_missed[heal_eb$year == 2015L], "Jun, Jul") &&
+         identical(heal_eb$season_share_missed[heal_eb$year == 2015L], 0.684) &&
+         identical(heal_eb$status[heal_eb$year == 2015L], "ok") &&
+         identical(names(heal_eb)[12:16], c("status", "reason", "partial_season", "core_months_missed", "season_share_missed")) &&
+         identical(names(effort_by_year(part_in$HEAL$sy, "HEAL")), names(heal_eb)[1:13]),
+       "effort_by_year.csv: HEAL 2015 missed Jun and Jul, 0.684 of the usual season; the table without ps keeps its 13 columns")
 all_sy <- readRDS("data/precomputed.rds")$site_years
 all_si <- readRDS("data/precomputed.rds")$site_index
 notes <- build_sampling_notes(all_sy, all_si, release = "RELEASE-2026")
@@ -1029,5 +1049,13 @@ ds_wrap <- calls_where(ds_sub, function(e) identical(fn_of(e), "climate_nbsp") &
   is.character(e[[2]]) && grepl("shuffle test p ≥ 0.05", e[[2]], fixed = TRUE))
 assert(length(ds_wrap) == 1L,
        "server.R: the driver scan's \"shuffle test p >= 0.05\" line passes through climate_nbsp() where it becomes HTML")
+# The data zip passes the partial seasons to its effort table and says the rule.
+zip_eby <- calls_where(render_of("reportCsv"), function(e) identical(fn_of(e), "effort_by_year"))
+str_consts <- function(e) if (is.character(e)) e else if (is.call(e))
+  unlist(lapply(as.list(e)[-1], function(x) if (identical(x, quote(expr = ))) NULL else str_consts(x)))
+zip_txt <- paste(str_consts(render_of("reportCsv")), collapse = " ")
+assert(length(zip_eby) == 1L && "beetle_partial_season" %in% all.names(zip_eby[[1]][["ps"]]) &&
+         grepl("partial season", zip_txt, fixed = TRUE) && grepl("season_share_missed of 0.5 or more", zip_txt, fixed = TRUE),
+       "server.R: the data zip's effort_by_year.csv carries each year's partial season and its README states the rule")
 
 cat("OK: Ground Beetle effort, zero-catch, taxonomy, detection, QC, legacy and climate-driver contracts passed.\n")

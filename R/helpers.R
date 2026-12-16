@@ -455,7 +455,7 @@ beetle_season_calendar <- function(d) {
 #                        the usual season is never 0. 0 for a full season.
 #   season_thin          partial and season_share_missed >= THIN_EFFORT_SHARE
 #   note                 "partial season: no Jun, Jul bout", and on a season_thin
-#                        year "(68% of the usual season's trap-nights missed)"
+#                        year "; 68% of the usual season's trap-nights missed"
 #                        after it; "" for a full season
 # One row per year of `sy` (beetle_site_years(d), computed when NULL). A year with
 # no rate (`unavailable`: long deployments, or no carabid record) is not judged,
@@ -487,7 +487,7 @@ beetle_partial_season <- function(d, sy = NULL) {
     paste0("partial season: no ", vapply(missed, function(m) paste(month.abb[m], collapse = ", "), ""),
            " bout",
            ifelse(season_thin %in% TRUE,
-                  sprintf(" (%.0f%% of the usual season's trap-nights missed)", 100 * share), "")),
+                  sprintf("; %.0f%% of the usual season's trap-nights missed", 100 * share), "")),
     "")
   out <- data.frame(year = yrs, partial = partial,
                     months_missed = ifelse(is.na(partial), NA_character_,

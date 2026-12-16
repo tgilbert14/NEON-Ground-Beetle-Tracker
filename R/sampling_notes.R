@@ -217,7 +217,13 @@ note_when <- function(start, end) {
 # beetle_site_years() (a year with no plot-bout in the bundle says so). One
 # table feeds the "How this site was sampled" view, the PDF report and
 # effort_by_year.csv in the data zip. The rate is blank where the year has none.
-effort_by_year <- function(sy, site = NULL) {
+# With `ps` (beetle_partial_season() for the same site, as the data zip passes
+# it) the table also gives each year's partial season: partial_season,
+# core_months_missed ("Jun, Jul") and season_share_missed (0 to 1), all NA where
+# the year was not sampled or has no rate. The seasonal climate card and the
+# Atlas feed leave out a year whose status is not ok or whose
+# season_share_missed is at least THIN_EFFORT_SHARE.
+effort_by_year <- function(sy, site = NULL, ps = NULL) {
   if (is.null(sy) || !nrow(sy)) return(NULL)
   yrs <- seq(min(sy$year), max(sy$year))
   i <- match(yrs, sy$year)
@@ -229,7 +235,7 @@ effort_by_year <- function(sy, site = NULL) {
   reason <- sy$reason[i]
   reason[is.na(i)] <- "No sampled plot-bout in the bundle"
   reason[is.na(reason)] <- ""
-  data.frame(
+  out <- data.frame(
     siteID = site %||% (if ("siteID" %in% names(sy)) sy$siteID[1] else NA_character_),
     year = yrs,
     plots_per_bout = sy$plots[i],
@@ -244,6 +250,12 @@ effort_by_year <- function(sy, site = NULL) {
     status = status,
     reason = reason,
     stringsAsFactors = FALSE)
+  if (is.null(ps)) return(out)
+  k <- match(yrs, ps$year)
+  out$partial_season <- ps$partial[k]
+  out$core_months_missed <- ps$months_missed[k]
+  out$season_share_missed <- round(ps$season_share_missed[k], 3)
+  out
 }
 
 # The five display columns (the modal and the PDF): Year, Plots x traps, Bouts,

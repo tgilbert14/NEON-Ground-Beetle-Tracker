@@ -650,7 +650,8 @@ function(input, output, session) {
       # trend's grey years) and the dated notes, both from R/sampling_notes.R.
       sy <- site_years_for(site)
       if (is.null(sy)) sy <- tryCatch(beetle_site_years(d), error = function(e) NULL)
-      eby <- effort_by_year(sy, site)
+      # and each year's partial season, by the rule the climate card's years follow
+      eby <- effort_by_year(sy, site, ps = tryCatch(beetle_partial_season(d, sy), error = function(e) NULL))
       sn <- sampling_notes_for(site, years = if (!is.null(eby)) eby$year[eby$status != "not sampled"] else NULL)
       f_eby <- file.path(tmp, "effort_by_year.csv")
       f_sn  <- file.path(tmp, "sampling_notes.csv")
@@ -687,7 +688,8 @@ function(input, output, session) {
         "effort_by_year.csv   effort and rate by year for the whole record: plots_per_bout and",
         "                     traps_per_plot (medians), bouts, plot_bouts, long_deployments,",
         "                     trapnights_all, trapnights_used, individuals_used,",
-        "                     cpn_per_100_trapnights, status (ok, thin, no rate, not sampled), reason",
+        "                     cpn_per_100_trapnights, status (ok, thin, no rate, not sampled), reason,",
+        "                     partial_season, core_months_missed, season_share_missed",
         "sampling_notes.csv   dated notes for this site (design changes, gaps, measured effects),",
         "                     one sentence each with its source",
         "",
@@ -707,6 +709,12 @@ function(input, output, session) {
         "  tell traps that caught none from samples never sorted (effort_by_year.csv, reason).",
         "  Its effort rows stay in this file and in the trap-night totals, and they are left out",
         "  of every pooled rate, detection share and indicator value.",
+        "- A sampled year with no bout in one or more core months (the months with trap-nights",
+        "  in at least 75% of the site's years) is a partial season (effort_by_year.csv,",
+        "  core_months_missed). The trend's season check leaves out every partial season. The",
+        "  seasonal climate card and the Atlas feed leave out one that missed at least half the",
+        "  usual season's trap-nights (season_share_missed of 0.5 or more), as well as every year",
+        "  whose status is not ok.",
         "- In 2023 NEON cut sampling from 10 plots to 6, and the plots it kept can catch more",
         "  or fewer beetles than the old set, so the 2023 value is not directly comparable",
         "  with earlier years (sampling_notes.csv).",

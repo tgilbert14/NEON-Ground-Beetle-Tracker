@@ -485,7 +485,7 @@ if (inherits(signals, "error") || !is.data.frame(signals) || !nrow(signals)) {
       part <- want$season_partial %in% TRUE
       named <- grepl("partial season: no ", have$note, fixed = TRUE)
       said <- vapply(which(part), function(i) grepl(paste0("partial season: no ", want$season_missed[i], " bout",
-        if (want$season_thin[i]) sprintf(" (%.0f%% ", 100 * want$season_share[i]) else ""),
+        if (want$season_thin[i]) sprintf("; %.0f%% of the usual season's trap-nights missed", 100 * want$season_share[i]) else ""),
         have$note[i], fixed = TRUE), logical(1))
       ok <- nrow(have) == nrow(want) && all(have$year == want$year) &&
         identical(is.na(have$value), is.na(wv)) &&

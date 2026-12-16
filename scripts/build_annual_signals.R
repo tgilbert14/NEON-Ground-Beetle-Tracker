@@ -39,7 +39,7 @@
 #                  is NA
 #   note (chr)     why a row is thin or NA, and any long deployments left out;
 #                  then, on a partial season, "partial season: no Jun, Jul
-#                  bout", with "(68% of the usual season's trap-nights missed)"
+#                  bout", with "; 68% of the usual season's trap-nights missed"
 #                  where that makes the row thin; then, by the suite convention
 #                  that a note names a design
 #                  change in its first year, the network-wide design change of
