@@ -57,7 +57,7 @@ measured eligible join/support analysis; it does not qualify the released app or
 its opportunity-complete metric. No Driver artifact byte changed. The July audit
 below is retained as historical starting evidence, not current release state.
 
-## 2026-12-15 17:46 MST - partial seasons in the Atlas feed, one cleaning step for a live download, the 2026-12-15 climate layer, draft PR from `feat/partial-season` / [Claude]
+## 2026-12-15 17:46 MST - partial seasons in the Atlas feed, one cleaning step for a live download, the 2026-12-15 climate layer, draft PR #48 / [Claude]
 
 - **Scope:** branch `feat/partial-season` from `fbd9df3` (PR #46's merge), worktree
   `_b1215/gb`, under `BATCH-2026-12-06-RULES.md` and `BATCH-2026-12-15-BRIEF.md`. Commits
@@ -113,7 +113,7 @@ below is retained as historical starting evidence, not current release state.
 - **Commands:** `Rscript --vanilla scripts/build_annual_signals.R`, the four test files,
   `Rscript --vanilla scripts/verify_bundle.R`, `node ci/manifest.mjs fix`,
   `NODE_PATH="$(npm root -g)" BOOT_PORT=8712 bash ci/local.sh` (passed, 88 s: verify, boot,
-  phone at 390 px, manifest).
+  phone at 390 px, manifest). CI run `49686609726` passed on `6273539` in 4 minutes.
 - **The refresh candidate:** run `49678623048` finished green and left `a320e02` on
   `automation/ground-beetle-data-refresh` (47 bundles, both indexes, the manifest; not the
   feed). Read only, in scratch: on its bundles this branch's feed has the same bytes and
