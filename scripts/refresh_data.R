@@ -89,27 +89,11 @@ for (s in sites) {
   if (is.null(ev))
     cat(sprintf("::warning title=Sort record missing::%s was saved without the sort record of its traps (bundle schema 1); its numbers are unaffected.\n", s))
 
-  # Materialize EVERY column to a plain base vector before save. assemble_beetles()
-  # returns arrow/ALTREP-backed columns: a cold readRDS() + bulk access (nrow/names)
-  # on those deferred-string columns segfaults a vanilla Rscript (exit 139), and
-  # `col[seq_along(col)]` does NOT force a deferred string — it stays an ALTREP
-  # promise. Coerce by TYPE: as.character() collapses every string column to a real
-  # CHARSXP vector, as.Date() gives collectDate a true Date class (assemble_beetles
-  # never sets one, so an inherits(col,"Date") test would never fire), and as.numeric()
-  # realizes the count/effort columns. saveRDS(version = 2) keeps the bundle readable
-  # by the broadest set of R installs.
-  date_cols <- "collectDate"
-  num_cols  <- intersect(c("individualCount", "trapnights", "traps_sampled",
-                           "effort_records"), names(d))
-  for (nm in names(d)) {
-    col <- d[[nm]]
-    d[[nm]] <-
-      if (nm %in% date_cols) as.Date(substr(as.character(col), 1, 10))
-      else if (nm %in% num_cols) as.numeric(as.character(col))
-      else if (is.character(col) || is.factor(col)) as.character(col)
-      else col[seq_along(col)]
-  }
-  d <- tibble::as_tibble(d)
+  # Materialize EVERY column to a plain base vector before save, with the step a
+  # live download in the app takes too (beetle_plain_columns() in R/helpers.R,
+  # which says why). saveRDS(version = 2) keeps the bundle readable by the
+  # broadest set of R installs.
+  d <- beetle_plain_columns(d)
   # The sort record rides beside the rows as attributes; its tables are plain
   # vectors too (.plain_df), set again after the coercion above.
   if (!is.null(ev)) {

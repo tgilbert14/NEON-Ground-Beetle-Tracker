@@ -3112,7 +3112,7 @@
       "checksum": "5027fec2926b0676b7e0530602f807b8"
     },
     "data/annual_signals.rds": {
-      "checksum": "593ff6078ba8a03e9335fac5d2c0b9c0"
+      "checksum": "f217e4ec6844d8d5962402effe7d7807"
     },
     "data/climate.rds": {
       "checksum": "7996ccc3a5c60d351502d88b960cac1c"
@@ -3409,13 +3409,13 @@
       "checksum": "16d8f0cc826b436eac0cf2f6d479ec78"
     },
     "global.R": {
-      "checksum": "203ac8684dd7fb562a4d79579a2fff2c"
+      "checksum": "a2c021103e74c1acc3abcd04ff15f40b"
     },
     "R/climate.R": {
-      "checksum": "e30e92d58be7e82d2385a4f0835c29c4"
+      "checksum": "846fe21e1f6d1747f0d8a24e6c3075b3"
     },
     "R/helpers.R": {
-      "checksum": "c4f75b280124d4d2efd64297d27eb859"
+      "checksum": "07bc813a97c7191ac3e8bbd017590b4d"
     },
     "R/map_picker.R": {
       "checksum": "898c4ede149a0ca0f4d8bf226b883657"
@@ -3424,13 +3424,13 @@
       "checksum": "8728e7c0fd3983c13895b4f55c46ac36"
     },
     "R/sampling_notes.R": {
-      "checksum": "a7eafc74e1149a90ff7a682bf43d8d97"
+      "checksum": "c7760672465358e02a054749efb1d23c"
     },
     "R/site_metadata.R": {
       "checksum": "216c332786e2afdd9ca9656aa4601d84"
     },
     "server.R": {
-      "checksum": "0750f62ed36bc9b75a7a562bb6470c93"
+      "checksum": "012c724d2bb11dd1ea0a57670ebe54c0"
     },
     "ui.R": {
       "checksum": "a11a97a54cf06cc1c0384320728e2796"

@@ -590,9 +590,82 @@ for (nr in list(list(site = "DSNY", plot_bouts = 68, tn = 3654),
 assert(!any(act$value[!act$thin] %in% 0),
        "no beetle_activity value the feed marks as not thin is zero")
 
+# Partial seasons (lead decision 2026-12-15). A sampled year with no trap-nights
+# in a core month of the site's season calendar (beetle_season_calendar(), the
+# calendar the trend's season check reads) is a partial season, and the feed
+# marks it thin when its missed months usually hold at least half the season's
+# trap-nights. RELEASE-2026: 90 site-years lack a core month. 10 of them have no
+# rate and are not judged; of the other 80, 21 were thin already and 59 were
+# tested at 33 sites. Six of those 59 become thin; their values do not change.
+# These checks fail on main fbd9df3, whose feed has no partial-season note.
+part_rows <- list(); part_in <- list()
+for (s in sort(unique(act$site))) {
+  pd <- real_site(s)
+  psy <- beetle_site_years(pd)
+  ps <- beetle_partial_season(pd, psy)
+  ptr <- annual_trend(pd, sy = psy)
+  judged <- !is.na(ps$partial)
+  # One rule: the trend's season check finds the same partial years.
+  assert(identical(ps$partial[judged], ptr$partial[match(ps$year[judged], ptr$year)]),
+         sprintf("%s: the feed's partial seasons are the trend's season-check partial years", s))
+  part_in[[s]] <- list(sy = psy, ps = ps)
+  cal <- beetle_season_calendar(pd)
+  lacks <- vapply(ps$year, function(y) length(setdiff(cal$core, cal$months$mon[cal$months$year == y])) > 0, logical(1))
+  part_rows[[s]] <- cbind(site = s, ps, sy_thin = psy$thin, unavailable = psy$unavailable, lacks_core = lacks,
+                          cpn = psy$cpn)
+}
+pr <- do.call(rbind, part_rows)
+fa_i <- match(paste(pr$site, pr$year), paste(act$site, act$year))
+fr_i <- match(paste(pr$site, pr$year), paste(rr$site, rr$year))
+assert(sum(pr$lacks_core) == 90L && sum(pr$lacks_core & pr$unavailable) == 10L && sum(pr$partial %in% TRUE) == 80L &&
+         sum(pr$partial %in% TRUE & pr$sy_thin) == 21L,
+       "90 site-years lack a core month: 10 have no rate and are not judged, 80 are partial seasons (21 thin already)")
+was_tested <- pr$partial %in% TRUE & !pr$sy_thin & is.finite(act$value[fa_i])
+assert(sum(was_tested) == 59L && length(unique(pr$site[was_tested])) == 33L,
+       "59 partial seasons at 33 sites were tested before this rule")
+new_thin <- pr$season_thin %in% TRUE & !pr$sy_thin
+assert(identical(sort(paste(pr$site[new_thin], pr$year[new_thin])),
+                 c("DELA 2017", "HEAL 2015", "KONZ 2015", "TOOL 2020", "UKFS 2015", "WREF 2020")),
+       "six partial seasons become thin: DELA 2017, HEAL 2015, KONZ 2015, TOOL 2020, UKFS 2015, WREF 2020")
+assert(identical(act$thin[fa_i], pr$sy_thin | pr$season_thin %in% TRUE | is.na(act$value[fa_i])) &&
+         identical(rr$thin[fr_i], pr$sy_thin | pr$season_thin %in% TRUE | is.na(rr$value[fr_i])),
+       "the feed's thin is the site-year rule or a partial season that missed half the usual season, on both signals")
+said <- function(note, want) if (nzchar(want)) grepl(want, note, fixed = TRUE) else !grepl("partial season", note, fixed = TRUE)
+assert(all(mapply(said, act$note[fa_i], pr$note)) && all(mapply(said, rr$note[fr_i], pr$note)),
+       "every partial season's rows carry its note, and no other row says partial season")
+k15 <- pr[pr$site == "KONZ" & pr$year == 2015L, ]
+h15 <- act[act$site == "HEAL" & act$year == 2015L, ]
+assert(identical(k15$season_share_missed, 0.5) && isTRUE(k15$season_thin) &&
+         identical(h15$note, "partial season: no Jun, Jul bout; 68% of the usual season's trap-nights missed") &&
+         isTRUE(h15$thin) && near(h15$value, pr$cpn[pr$site == "HEAL" & pr$year == 2015L], 1e-6),
+       "KONZ 2015 misses exactly half the usual season and is thin; HEAL 2015 says so and keeps its value (1.27)")
+assert(all(abs(act$value[fa_i] - pr$cpn) <= 1e-6, na.rm = TRUE) && identical(is.na(act$value[fa_i]), is.na(pr$cpn)),
+       "no activity value changes: every row equals the site-year rate")
+assert(sum(!act$thin & is.finite(act$value)) == 350L && sum(!act$thin & is.finite(act$value) & act$site != "PUUM") == 345L,
+       "the feed tests 350 beetle_activity site-years, 345 without PUUM (was 356 and 351)")
+
 # Sampling notes: every label at most 40 characters, every text one sentence of
 # at most 30 words, no em dash, and the measured rows follow the bundle.
 source("R/sampling_notes.R")
+# The data zip's effort table gives the partial seasons too, so the card's and
+# the feed's years can be read from it: they leave out a year whose status is
+# not ok or that missed at least half the usual season.
+for (s in names(part_in)) {
+  eb_p <- effort_by_year(part_in[[s]]$sy, s, part_in[[s]]$ps)
+  fa_s <- act[act$site == s, , drop = FALSE]
+  eb_k <- match(fa_s$year, eb_p$year)
+  assert(identical(fa_s$thin, eb_p$status[eb_k] != "ok" | eb_p$season_share_missed[eb_k] %in% NA |
+                     eb_p$season_share_missed[eb_k] >= THIN_EFFORT_SHARE) &&
+           identical(eb_p$partial_season[eb_k], part_in[[s]]$ps$partial[match(fa_s$year, part_in[[s]]$ps$year)]),
+         sprintf("%s: effort_by_year.csv gives the feed's thin years from status and season_share_missed", s))
+}
+heal_eb <- effort_by_year(part_in$HEAL$sy, "HEAL", part_in$HEAL$ps)
+assert(identical(heal_eb$core_months_missed[heal_eb$year == 2015L], "Jun, Jul") &&
+         identical(heal_eb$season_share_missed[heal_eb$year == 2015L], 0.684) &&
+         identical(heal_eb$status[heal_eb$year == 2015L], "ok") &&
+         identical(names(heal_eb)[12:16], c("status", "reason", "partial_season", "core_months_missed", "season_share_missed")) &&
+         identical(names(effort_by_year(part_in$HEAL$sy, "HEAL")), names(heal_eb)[1:13]),
+       "effort_by_year.csv: HEAL 2015 missed Jun and Jul, 0.684 of the usual season; the table without ps keeps its 13 columns")
 all_sy <- readRDS("data/precomputed.rds")$site_years
 all_si <- readRDS("data/precomputed.rds")$site_index
 notes <- build_sampling_notes(all_sy, all_si, release = "RELEASE-2026")
@@ -863,6 +936,22 @@ for (s in c("DSNY", "OSBS")) {
            !any(grepl("(^|,)2013(,|$)", nr_links$years)),
          sprintf("the %s driver card pairs no 2013 value", s))
 }
+# The card reads the feed's thin flag, so a partial season that missed half the
+# usual season leaves it: HEAL has 8 years (was 9, with 2015). JORN and SRER have
+# no such year and read as before at the card's 2,000 shuffles (these two hold
+# on main fbd9df3 too, by design).
+card_full <- function(s) {
+  f <- clim_feed[clim_feed$site == s & !clim_feed$thin & is.finite(clim_feed$value), c("year", "value")]
+  climate_driver_test(clim_b, s, "beetle_activity", f, explore = c(precip_gs = 0L, temp_spring = 0L, precip_winter = 0L))$links
+}
+heal_links <- card_full("HEAL")
+assert(all(heal_links$n == 8L) && !any(grepl("(^|,)2015(,|$)", heal_links$years)),
+       "the HEAL driver card leaves 2015 out (a partial season that missed 68% of the usual season): 8 years, was 9")
+for (cc in list(list("JORN", 8L, -0.19, 0.65), list("SRER", 7L, -0.22, 0.59))) {
+  L <- card_full(cc[[1]]); L <- L[L$role == "lead", ]
+  assert(nrow(L) == 1L && L$n == cc[[2]] && round(L$r, 2) == cc[[3]] && round(L$p, 2) == cc[[4]],
+         sprintf("the %s driver card still reads n = %d, r = %.2f, p = %.2f", cc[[1]], cc[[2]], cc[[3]], cc[[4]]))
+}
 lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
 assert(lp[1] != lp[2] && identical(label_positions(10, 3), "top center"),
       "label_positions puts the years of close points on different sides")
@@ -916,9 +1005,9 @@ assert(length(context_p) == 1L && {
        "server.R: the \"in context\" sentence in the driver modal passes through climate_nbsp()")
 nbsp_calls <- unlist(lapply(server_exprs, calls_where, function(e) identical(fn_of(e), "climate_nbsp")),
                      recursive = FALSE)
-assert(length(nbsp_calls) == 10L &&
+assert(length(nbsp_calls) == 11L &&
          !any(grepl("why_row|reason", vapply(nbsp_calls, function(e) paste(deparse(e), collapse = " "), ""))),
-       sprintf("server.R: climate_nbsp() is called once at each of the ten render lines (five in the driver card and its dialog, five below) and never on the \"Why this driver\" text (%d calls)",
+       sprintf("server.R: climate_nbsp() is called once at each of the eleven render lines (five in the driver card and its dialog, six below) and never on the \"Why this driver\" text (%d calls)",
                length(nbsp_calls)))
 
 # The same holds outside the driver card (2026-12-09). The trend verdict, the
@@ -950,5 +1039,23 @@ hn_wrap <- calls_where(hn_note, function(e) identical(fn_of(e), "climate_nbsp") 
 assert(length(hn_stat) == 3L && length(hn_wrap) == 3L,
        sprintf("server.R: each of the honest note's three luck sentences passes through climate_nbsp() (%d of %d)",
                length(hn_wrap), length(hn_stat)))
+# The climate layer of 2026-12-15 also binds <, >, and the two or-equal signs
+# beside r and p. The driver scan's dimmed line, "shuffle test p >= 0.05" with
+# the or-equal sign, became HTML without climate_nbsp() and split at 390 px at
+# SRER, JORN and DSNY on main fbd9df3 (3 of 51 statistics on screen at 320, 375
+# and 390 px). It now passes through it once. This check fails on fbd9df3.
+ds_sub <- render_of("envDredgeSub")
+ds_wrap <- calls_where(ds_sub, function(e) identical(fn_of(e), "climate_nbsp") && length(e) == 2L &&
+  is.character(e[[2]]) && grepl("shuffle test p ≥ 0.05", e[[2]], fixed = TRUE))
+assert(length(ds_wrap) == 1L,
+       "server.R: the driver scan's \"shuffle test p >= 0.05\" line passes through climate_nbsp() where it becomes HTML")
+# The data zip passes the partial seasons to its effort table and says the rule.
+zip_eby <- calls_where(render_of("reportCsv"), function(e) identical(fn_of(e), "effort_by_year"))
+str_consts <- function(e) if (is.character(e)) e else if (is.call(e))
+  unlist(lapply(as.list(e)[-1], function(x) if (identical(x, quote(expr = ))) NULL else str_consts(x)))
+zip_txt <- paste(str_consts(render_of("reportCsv")), collapse = " ")
+assert(length(zip_eby) == 1L && "beetle_partial_season" %in% all.names(zip_eby[[1]][["ps"]]) &&
+         grepl("partial season", zip_txt, fixed = TRUE) && grepl("season_share_missed of 0.5 or more", zip_txt, fixed = TRUE),
+       "server.R: the data zip's effort_by_year.csv carries each year's partial season and its README states the rule")
 
 cat("OK: Ground Beetle effort, zero-catch, taxonomy, detection, QC, legacy and climate-driver contracts passed.\n")

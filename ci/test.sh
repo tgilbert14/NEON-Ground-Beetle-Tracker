@@ -19,6 +19,8 @@ Rscript --vanilla scripts/test_climate.R
 # The climate card's shared files are the release, load, and are published.
 Rscript --vanilla -e 'source("R/climate.R"); climate_ci_check("data", "terrestrial", "beetle_activity")'
 Rscript --vanilla scripts/test_server_restore.R
+# A site downloaded live is cleaned as a bundled one is (a stand-in loader, offline).
+Rscript --vanilla scripts/test_live_load.R
 # The site load runs before the plots that read input$site beside the values it
 # sets, so Shiny's browser never gets a flush it refuses.
 Rscript --vanilla scripts/test_setter_priority.R

@@ -229,7 +229,9 @@ exactly as the suite's hard-won truths predict:
   desert-seasonal-split insight: the beetle response is monthly cpn, the env drivers are monthly
   precip/temp/greenup co-located bundles. The app now has that **winter/monsoon/spring seasonal
   split** (the seasonal climate card, on Daymet weather for every site). The card tests every
-  year the Atlas feed does not mark thin, partial-season years and 2023 included. At SRER that
+  year the Atlas feed does not mark thin: 2023 and partial-season years are in, except a
+  partial season that missed at least half the usual season's trap-nights (six site-years,
+  HEAL 2015 among them). At SRER that
   is 7 years, 2016 to 2023 without 2020, and the card reads "No clear link yet in these 7
   years, 2016 to 2023: r = −0.22, p = 0.59"; at JORN, 8 years, r = −0.19, p = 0.65. The
   monthly driver scan reads the bundled NEON rain-gauge series instead, which is missing at 28

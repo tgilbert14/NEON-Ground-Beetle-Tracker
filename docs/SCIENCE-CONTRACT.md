@@ -180,10 +180,11 @@ For an eligible scope:
   that lacks 6 comparable years is reported as "cannot be confirmed", not as a
   failure.
 - The seasonal climate card tests every year the Atlas feed does not mark thin
-  (`beetle_activity` rows of `data/annual_signals.rds` with `thin` FALSE), so
-  2023 and partial-season years stay in its annual response, and its n >= 6 and
-  p gates count them. Only the trend verdict's checks above leave 2023 and
-  partial-season years out.
+  (`beetle_activity` rows of `data/annual_signals.rds` with `thin` FALSE). 2023
+  stays in its annual response, and so does a partial-season year unless it
+  missed at least half the usual season's trap-nights (the feed's partial-season
+  rule, below); its n >= 6 and p gates count them. The trend verdict's checks
+  above leave out 2023 and every partial-season year.
   When significance rests on 2023 the verdict reads as an apparent change that
   depends on a non-comparable year; the plotted values and the slope are unchanged.
 - Preserve the existing small-series gate and show the number of supported years.
@@ -220,6 +221,42 @@ own helpers, under the suite feed contract `neon-annual-signals-v1`:
   year with no beetle record in any plot-bout (DSNY and OSBS 2013, where `effort`
   still gives the year's trap-nights, long deployments left out), or under 50
   individuals, and `note` says why. The feed's `thin_rule` attribute states the no-record rule.
+- Partial seasons (lead decision 2026-12-15, from the beetle specialist's review).
+  The season calendar is the one the trend's season check reads
+  (`beetle_season_calendar()` in `R/helpers.R`): trap-nights by year and month over
+  the plot-bouts behind every rate, core months being those with trap-nights in at
+  least 75% of the site's years. A year with a rate and no trap-nights in a core
+  month is a partial season (`beetle_partial_season()`). Its share of the usual
+  season missed is the usual trap-nights of the missed core months over those of
+  all core months, a month's usual being its median over the site's full-season
+  years (a year that skipped the month counts 0). At a site with no full-season
+  year the median runs over every year in the calendar; a core month has
+  trap-nights in at least three of those years in four, so the usual season is
+  never 0 (no RELEASE-2026 site needs this). The row is thin when the share is at
+  least 0.5 (`THIN_EFFORT_SHARE`), on top of the rules above, and its value stays.
+  Every partial row's note reads "partial season: no Jun, Jul bout", and a row
+  thin for this reason adds "68% of the usual season's trap-nights missed". Effort
+  only: no catch enters either number. A year with no rate is not judged and keeps
+  its own reason; all 10 such site-years also lack a core month. RELEASE-2026: 90
+  site-years lack a core month, 80 of them with a rate. 21 of the 80 were thin
+  already; of the 59 tested ones (57 without PUUM), six become thin: DELA 2017,
+  HEAL 2015, KONZ 2015 (exactly half), TOOL 2020, UKFS 2015 and WREF 2020. Tested
+  `beetle_activity` site-years go from 356 to 350 (351 to 345 without PUUM). No
+  value or effort changes. The data zip's `effort_by_year.csv` gives each year's
+  `partial_season`, `core_months_missed` and `season_share_missed`.
+- Why the trend and the feed treat partial seasons differently. The trend's
+  season check leaves out every partial year because it asks one question, whether
+  the trend holds on like-for-like seasons. The feed marks thin only the years
+  that missed half a season or more because each year's value is tested against
+  that year's own weather (the climate card here, the Atlas across sites), and a
+  year that missed a small part of its season reads close to its full-season rate.
+  Re-rating each site's full-season years on only the months a tested partial year
+  sampled moves the rate by a median factor of 1.07 (IQR 0.99 to 1.13) for the 53
+  that missed under half, where a site's yearly rates typically spread by a
+  factor of 1.5 (one standard deviation of the log rate); the six that missed
+  half or more move by 0.28 to 1.27 (HEAL 2015 0.28, KONZ 2015 1.24). Marking every partial year thin would
+  drop 57 of the 351 tested site-years outside PUUM (16%); the half-season rule
+  drops 6 (1.7%). The specialist's scripts, rerun with R 4.5.2 on 2026-12-15.
 - Values are rounded to 6 decimals, and the attributes (`contract`, `product`,
   `release`, `data_through`, `thin_rule`, `signals`) carry no build date, so the
   same bundles always give an `identical()` object. `ci/test.sh` rebuilds the feed
@@ -304,3 +341,13 @@ own helpers, under the suite feed contract `neon-annual-signals-v1`:
     the window is judged on its own rows; GUAN 2015-10-19 to 2018-09-16 flags none
     of its 360 plot-bouts and rates over 18,186 trap-nights; DSNY 2013 alone has no
     rate, and a window starting inside it keeps 2014's 4,901 trap-nights.
+14. Partial seasons: `scripts/test_annual_signals.R` runs two made-up sites through
+    the helper and the feed builder. At one, a year that missed 100 of 200 usual
+    trap-nights is thin with its value kept, a year that missed 40 is noted and not
+    thin, and a year with no rate is not judged. At the other, no year is a full
+    season, so each month's usual is its median over every year. In
+    `scripts/test_helpers.R` the helper's partial years equal the trend's at every
+    site, the six newly thin site-years and the counts above hold, and the data
+    zip's effort table gives the feed's thin years. `scripts/verify_bundle.R`
+    recounts the rule from the bundle rows alone and carries a hand-written
+    fixture.

@@ -55,10 +55,18 @@ if (length(extra_sites)) {
 # samples never sorted, so that year's zero is not confirmed) and the thin year
 # (under half the site's median rate trap-nights), plus species-level richness
 # rarefied to 50 individuals with the hypergeometric form
-# 1 - dhyper(0, Ni, N - Ni, 50).
+# 1 - dhyper(0, Ni, N - Ni, 50); and the season calendar (oracle_seasons()):
+# trap-nights by year and month over the anchors in the rate, core months with
+# trap-nights in at least 75% of the years that have any, a year with a rate
+# that lacks a core month is partial, and it is thin in the Atlas feed when the
+# usual trap-nights of its missed core months are at least half those of all
+# core months (a month's usual is its median over the years that are not
+# partial, a skipped month counting 0, or over every year in the calendar when
+# all are partial).
 ORACLE_LONG_DAYS <- 21      # R/helpers.R LONG_DEPLOYMENT_DAYS, restated on purpose
 ORACLE_LONG_SHARE <- 0.5    # LONG_SHARE_UNAVAILABLE
 ORACLE_THIN_SHARE <- 0.5    # THIN_EFFORT_SHARE
+ORACLE_CORE_SHARE <- 0.75   # CORE_MONTH_SHARE
 ORACLE_RAREFY_N <- 50
 oracle_binomial <- function(x) {
   x <- gsub("[(][^)]*[)]", " ", as.character(x))
@@ -167,7 +175,33 @@ oracle_years <- function(b) {
   out$no_record <- out$record_plot_bouts == 0
   out$unavailable <- out$long_share > ORACLE_LONG_SHARE | out$no_record
   out$thin <- out$unavailable | out$trapnights < ORACLE_THIN_SHARE * stats::median(out$trapnights)
-  out
+  cbind(out, oracle_seasons(eff, out))
+}
+
+# Partial seasons for oracle_years(): `eff` holds its unique anchors (year,
+# long, record), `yr` its year table. A year with no rate is not judged (NA).
+oracle_seasons <- function(eff, yr) {
+  eff$mon <- as.integer(format(as.Date(eff$collectDate), "%m"))
+  in_rate <- !eff$long & eff$year %in% unique(eff$year[eff$record])
+  ra <- eff[in_rate, c("year", "mon", "trapnights"), drop = FALSE]
+  cal <- if (nrow(ra)) stats::aggregate(trapnights ~ year + mon, data = ra, FUN = sum) else ra
+  cal_years <- sort(unique(cal$year))
+  months <- sort(unique(cal$mon))
+  core <- months[vapply(months, function(m) length(unique(cal$year[cal$mon == m])) >= ORACLE_CORE_SHARE * length(cal_years),
+                        logical(1))]
+  tn_in <- function(y, m) sum(cal$trapnights[cal$year == y & cal$mon == m])
+  missed <- lapply(yr$year, function(y) core[vapply(core, function(m) tn_in(y, m) <= 0, logical(1))])
+  partial <- ifelse(yr$unavailable, NA, lengths(missed) > 0)
+  base <- yr$year[partial %in% FALSE]
+  if (!length(base)) base <- cal_years
+  usual <- vapply(core, function(m) stats::median(vapply(base, function(y) tn_in(y, m), numeric(1))), numeric(1))
+  share <- vapply(seq_along(missed), function(i)
+    if (is.na(partial[i])) NA_real_ else if (!partial[i]) 0 else sum(usual[core %in% missed[[i]]]) / sum(usual),
+    numeric(1))
+  data.frame(season_partial = partial, season_share = share,
+             season_thin = partial %in% TRUE & share >= ORACLE_THIN_SHARE,
+             season_missed = vapply(missed, function(m) paste(month.abb[m], collapse = ", "), ""),
+             stringsAsFactors = FALSE)
 }
 
 # The oracle's own year rules on a made-up bundle, expected values written by
@@ -201,6 +235,34 @@ local({
   fm <- oracle_metrics(rbind(anchors, catches))
   if (!isTRUE(fm[["trapnights"]] == 504 && fm[["trapnights_rate"]] == 336 && abs(fm[["cpn"]] - 7600 / 336) < 1e-12))
     note("oracle fixture: the pooled rate must leave out a year with no carabid record (100 x 76 / 336, not / 504)")
+})
+# The oracle's season rule on a made-up bundle, expected values written by hand.
+# One plot, four traps; a June bout is 40 trap-nights (10 days), July 60 (15),
+# August 100 (five traps, 20 days). 2016 and 2017 sample all three months, 2018
+# June and July, 2019 July and August, and 2015 all three with no carabid record.
+# The calendar has four years (2015 has no rate), so a core month needs three:
+# June, July and August are core. The usual season is 40 + 60 + 100 = 200. 2018
+# misses August, 100 of 200: partial and thin (the boundary counts). 2019 misses
+# June, 40 of 200: partial, not thin. 2015 is not judged.
+local({
+  bout <- data.frame(mon = c(6, 7, 8), tn = c(40, 60, 100), traps = c(4, 4, 5))
+  plan <- list(`2015` = 6:8, `2016` = 6:8, `2017` = 6:8, `2018` = 6:7, `2019` = 7:8)
+  anchors <- do.call(rbind, lapply(names(plan), function(y) {
+    b <- bout[bout$mon %in% plan[[y]], ]
+    data.frame(siteID = "TEST", plotID = "P1", collectDate = as.Date(sprintf("%s-%02d-15", y, b$mon)),
+               record_type = "effort", scientificName = NA_character_, taxonRank = NA_character_,
+               individualCount = 0, trapnights = b$tn, traps_sampled = b$traps, stringsAsFactors = FALSE)
+  }))
+  first <- anchors[!duplicated(format(anchors$collectDate, "%Y")) & format(anchors$collectDate, "%Y") != "2015", ]
+  catches <- transform(first, record_type = "catch", scientificName = "Carabus nemoralis",
+                       taxonRank = "species", individualCount = 1)
+  fy <- oracle_years(rbind(anchors, catches))
+  ok <- !is.null(fy) && identical(fy$year, 2015:2019) &&
+    identical(fy$season_partial, c(NA, FALSE, FALSE, TRUE, TRUE)) &&
+    isTRUE(all.equal(fy$season_share, c(NA, 0, 0, 0.5, 0.2))) &&
+    identical(fy$season_thin, c(FALSE, FALSE, FALSE, TRUE, FALSE)) &&
+    identical(fy$season_missed[4:5], c("Aug", "Jun")) && identical(fy$thin, c(TRUE, FALSE, FALSE, FALSE, FALSE))
+  if (!ok) note("oracle fixture: a year that misses half the usual season's trap-nights must be a thin partial season, one that misses a fifth partial only, and a year with no rate not judged")
 })
 oracle <- list()
 oracle_y <- list()
@@ -417,12 +479,21 @@ if (inherits(signals, "error") || !is.data.frame(signals) || !nrow(signals)) {
       have <- signals[signals$site == code & signals$signal == sg, , drop = FALSE]
       have <- have[order(have$year), , drop = FALSE]
       wv <- if (sg == "beetle_activity") want$cpn else want$rare50
+      # A partial season names its missed core months, and where it is thin
+      # for that the share of the usual season missed; no other row says
+      # "partial season".
+      part <- want$season_partial %in% TRUE
+      named <- grepl("partial season: no ", have$note, fixed = TRUE)
+      said <- vapply(which(part), function(i) grepl(paste0("partial season: no ", want$season_missed[i], " bout",
+        if (want$season_thin[i]) sprintf("; %.0f%% of the usual season's trap-nights missed", 100 * want$season_share[i]) else ""),
+        have$note[i], fixed = TRUE), logical(1))
       ok <- nrow(have) == nrow(want) && all(have$year == want$year) &&
         identical(is.na(have$value), is.na(wv)) &&
         all(abs(have$value - wv) <= 1e-6, na.rm = TRUE) &&
         isTRUE(all.equal(as.numeric(have$effort), want$trapnights)) &&
-        identical(as.logical(have$thin), want$thin | is.na(wv)) &&   # an NA value is thin
-        all(nzchar(have$note[have$thin]))
+        identical(as.logical(have$thin), want$thin | want$season_thin | is.na(wv)) &&   # an NA value is thin
+        all(nzchar(have$note[have$thin])) &&
+        identical(named, part) && all(said)
       sig_n <- sig_n + 1L
       if (!isTRUE(ok)) {
         sig_bad <- sig_bad + 1L
@@ -432,6 +503,16 @@ if (inherits(signals, "error") || !is.data.frame(signals) || !nrow(signals)) {
   }
   cat(sprintf("oracle: annual signals recounted for %d site x signal series, %d mismatched; %d rows, %d thin site-years\n",
               sig_n, sig_bad, nrow(signals), sum(signals$thin & signals$signal == "beetle_activity")))
+  # A list to read at each refresh, not a check: the partial seasons the feed
+  # marks thin.
+  if (length(oracle_y)) {
+    oy_s <- do.call(rbind, lapply(names(oracle_y), function(code)
+      if (is.null(oracle_y[[code]])) NULL else cbind(siteID = code, oracle_y[[code]])))
+    st <- oy_s$season_thin & !oy_s$thin
+    cat(sprintf("partial seasons: %d site-years with a rate lack a core month (%d more have no rate and are not judged); thin for that alone: %d (%s)\n",
+                sum(oy_s$season_partial %in% TRUE), sum(oy_s$unavailable & nzchar(oy_s$season_missed)), sum(st),
+                if (any(st)) paste(sort(paste(oy_s$siteID[st], oy_s$year[st])), collapse = ", ") else "none"))
+  }
 }
 
 # ---- release identity ---------------------------------------------------------
