@@ -414,6 +414,90 @@ beetle_site_years <- function(d) {
   tibble::as_tibble(out)
 }
 
+# ---- the season calendar and partial seasons ------------------------------------
+# One calendar for every reading of a site's season: the trend's season check
+# (annual_trend()) and the partial seasons of the Atlas feed
+# (beetle_partial_season(), scripts/build_annual_signals.R). It counts the
+# plot-bouts every rate reads (beetle_rate_plot_bouts()), so a long deployment and
+# the plot-bouts of a year with no carabid record mark no month as sampled.
+#   months  trap-nights by year and calendar month (year, mon, trapnights); a
+#           month with none has no row
+#   core    the calendar months with trap-nights in at least CORE_MONTH_SHARE of
+#           the years in `months`
+# NULL when no plot-bout is left to rate.
+CORE_MONTH_SHARE <- 0.75
+beetle_season_calendar <- function(d) {
+  em <- beetle_rate_plot_bouts(d)
+  if (is.null(em)) return(NULL)
+  em <- em[!is.na(em$year), , drop = FALSE]
+  if (!nrow(em)) return(NULL)
+  mt <- stats::aggregate(list(trapnights = em$trapnights),
+                         list(year = em$year, mon = em$mon), sum)
+  n_yrs <- length(unique(mt$year))
+  yrs_per_mon <- tapply(mt$year, mt$mon, function(x) length(unique(x)))
+  list(months = mt,
+       core = as.integer(names(yrs_per_mon)[yrs_per_mon >= CORE_MONTH_SHARE * n_yrs]))
+}
+
+# A partial season (lead decision 2026-12-15, from the beetle specialist's review
+# of the Atlas feed). A sampled year is partial when it has no trap-nights in one
+# or more core months of the season calendar (beetle_season_calendar()). The
+# trend's season check leaves every partial year out of its refit; the Atlas feed
+# marks one thin only when it missed at least THIN_EFFORT_SHARE of the usual
+# season's trap-nights. Effort only: no catch enters either number.
+#   season_share_missed  the usual trap-nights of the missed core months over the
+#                        usual trap-nights of all core months. A month's usual is
+#                        its median over the site's years that are not partial (a
+#                        year that skipped the month counts 0). At a site where
+#                        every judged year is partial, the median runs over every
+#                        year in the calendar instead: each core month has
+#                        trap-nights in at least three of those years in four, so
+#                        the usual season is never 0. 0 for a full season.
+#   season_thin          partial and season_share_missed >= THIN_EFFORT_SHARE
+#   note                 "partial season: no Jun, Jul bout", and on a season_thin
+#                        year "(68% of the usual season's trap-nights missed)"
+#                        after it; "" for a full season
+# One row per year of `sy` (beetle_site_years(d), computed when NULL). A year with
+# no rate (`unavailable`: long deployments, or no carabid record) is not judged,
+# as the trend's season check does not judge it: partial, the share and
+# season_thin are NA, the note is "", and the year keeps the reason it already
+# has. Its plot-bouts were set (or long), so "no bout" would not be true of it.
+# A site with no core month has no partial year.
+beetle_partial_season <- function(d, sy = NULL) {
+  if (is.null(sy)) sy <- beetle_site_years(d)
+  if (is.null(sy) || !nrow(sy)) return(NULL)
+  yrs <- as.integer(sy$year)
+  judged <- !(sy$unavailable %in% TRUE)
+  cal <- beetle_season_calendar(d)
+  mt <- if (is.null(cal)) data.frame(year = integer(0), mon = integer(0), trapnights = numeric(0)) else cal$months
+  core <- if (is.null(cal)) integer(0) else sort(cal$core)
+  missed <- lapply(yrs, function(y) setdiff(core, mt$mon[mt$year == y]))
+  partial <- lengths(missed) > 0L
+  partial[!judged] <- NA
+  base <- yrs[partial %in% FALSE]
+  if (!length(base)) base <- sort(unique(mt$year))
+  usual <- vapply(core, function(mo) stats::median(vapply(base, function(y)
+    sum(mt$trapnights[mt$year == y & mt$mon == mo]), numeric(1))), numeric(1))
+  share <- vapply(seq_along(yrs), function(i)
+    if (is.na(partial[i])) NA_real_
+    else if (!partial[i]) 0
+    else sum(usual[core %in% missed[[i]]]) / sum(usual), numeric(1))
+  season_thin <- partial & share >= THIN_EFFORT_SHARE
+  note <- ifelse(partial %in% TRUE,
+    paste0("partial season: no ", vapply(missed, function(m) paste(month.abb[m], collapse = ", "), ""),
+           " bout",
+           ifelse(season_thin %in% TRUE,
+                  sprintf(" (%.0f%% of the usual season's trap-nights missed)", 100 * share), "")),
+    "")
+  out <- data.frame(year = yrs, partial = partial,
+                    months_missed = ifelse(is.na(partial), NA_character_,
+                      vapply(missed, function(m) paste(month.abb[m], collapse = ", "), "")),
+                    season_share_missed = share, season_thin = season_thin, note = note,
+                    stringsAsFactors = FALSE)
+  attr(out, "core") <- core
+  out
+}
+
 # The 2023 plot subset (scripts/precompute.R stores it per site). Over 2017 to
 # 2022, the rate on the plots NEON kept for 2023 divided by the rate on every
 # plot sampled. 1 means the kept plots were typical; 0.53 means they caught about
@@ -919,12 +1003,11 @@ annual_trend <- function(d, sy = NULL) {
   if (has_eff) {
     # The calendar pools years, so it reads the plot-bouts every pooled rate
     # reads (beetle_rate_plot_bouts()): a year with no carabid record does not
-    # count as a year with effort or mark its months as sampled.
-    em <- beetle_rate_plot_bouts(d)
-    em <- if (is.null(em)) rate_pb[0, , drop = FALSE] else em[!is.na(em$year), , drop = FALSE]
-    if (nrow(em)) {
-      mt <- stats::aggregate(list(trapnights = em$trapnights),
-                             list(year = em$year, mon = em$mon), sum)
+    # count as a year with effort or mark its months as sampled. The Atlas feed's
+    # partial seasons read the same calendar (beetle_season_calendar()).
+    cal <- beetle_season_calendar(d)
+    if (!is.null(cal)) {
+      mt <- cal$months
       if (!is.null(eligible) && nrow(eligible)) {
         ec <- eligible
         ec$year_ <- as.integer(format(as.Date(ec$collectDate), "%Y"))
@@ -935,9 +1018,7 @@ annual_trend <- function(d, sy = NULL) {
       } else mt$individuals <- NA_real_
       mt$individuals[is.na(mt$individuals)] <- 0
       mt$cpn <- 100 * mt$individuals / mt$trapnights
-      n_yrs <- length(unique(mt$year))
-      yrs_per_mon <- tapply(mt$year, mt$mon, function(x) length(unique(x)))
-      core <- as.integer(names(yrs_per_mon)[yrs_per_mon >= 0.75 * n_yrs])
+      core <- cal$core
       if (length(core)) {
         mcore <- mt[mt$mon %in% core, , drop = FALSE]
         for (i in seq_len(nrow(out))) {

@@ -33,9 +33,15 @@
 #   thin (lgl)     the site-year is under half the site's median trap-nights,
 #                  or long deployments gave more than half of its trap-nights,
 #                  or no sampled plot-bout holds a carabid record (no rate in
-#                  the app, beetle_site_years() `unavailable`), or the value is NA
+#                  the app, beetle_site_years() `unavailable`), or it is a
+#                  partial season that missed at least half the usual season's
+#                  trap-nights (beetle_partial_season(), below), or the value
+#                  is NA
 #   note (chr)     why a row is thin or NA, and any long deployments left out;
-#                  then, by the suite convention that a note names a design
+#                  then, on a partial season, "partial season: no Jun, Jul
+#                  bout", with "(68% of the usual season's trap-nights missed)"
+#                  where that makes the row thin; then, by the suite convention
+#                  that a note names a design
 #                  change in its first year, the network-wide design change of
 #                  that year in the app's own words from R/sampling_notes.R, on
 #                  both signals: "3 traps per plot from 2018" on 2018 rows and
@@ -48,6 +54,21 @@
 #                  year before it, as the trend chart draws the line only there.
 #                  value, effort and thin do not change for these notes. "" when
 #                  there is nothing to say
+#
+# A partial season (lead decision 2026-12-15, from the beetle specialist's
+# review): a sampled year with no trap-nights in one or more core months, the
+# calendar months with trap-nights in at least 75% of the site's years
+# (beetle_season_calendar(), the calendar the trend's season check reads, from
+# the plot-bouts every rate reads). Its share of the usual season missed is the
+# usual trap-nights of the missed core months over those of all core months, a
+# month's usual being its median over the site's full-season years. The row is
+# thin when that share is at least THIN_EFFORT_SHARE (0.5); its value stays. The
+# trend's season check leaves out every partial year, because it asks only
+# whether a trend holds on like-for-like seasons. The feed marks thin only the
+# years that missed half a season or more, because each year's value is tested
+# against that year's own weather and a year that missed a small part of its
+# season reads close to its full-season rate (docs/SCIENCE-CONTRACT.md). A year
+# with no rate is not judged and keeps its own reason.
 #
 # Attributes: contract, product, release, data_through, thin_rule, signals. No
 # build date or time anywhere, so the same bundles always give the same object.
@@ -82,7 +103,10 @@ ANNUAL_SIGNALS_THIN_RULE <- paste(
   "open more than 21 days, are under half the site's median year, when such long plot-bouts gave",
   "more than half of its trap-nights, when no sampled plot-bout that year holds a ground beetle",
   "record (the data cannot tell traps that caught none from samples never sorted, so such a year",
-  "has no activity value), or when the signal cannot be computed for that year.")
+  "has no activity value), when the year is a partial season that missed at least half the usual",
+  "season's trap-nights (it has none in one or more core months, the calendar months sampled in at",
+  "least 75% of the site's years, and a month's usual trap-nights are its median over the site's",
+  "full-season years), or when the signal cannot be computed for that year.")
 
 # The network-wide design changes, named on the rows of their first year: the
 # 2018 trap cut and the 2023 plot cut. A row gets the design note's label and,
@@ -117,15 +141,21 @@ build_annual_signals <- function(sites = available_sites()) {
     if (!identical(attr(d, "source") %||% "neon", "neon")) next   # demo bundles never reach the Atlas
     sy <- beetle_site_years(d)
     if (is.null(sy) || !nrow(sy)) next
+    # Partial seasons, from the same season calendar as the trend's season check.
+    ps <- beetle_partial_season(d, sy)
     sp <- species_only(beetle_effort_eligible_catches(d))
     sp_year <- if (!is.null(sp) && nrow(sp))
       as.integer(format(as.Date(substr(as.character(sp$collectDate), 1, 10)), "%Y")) else integer(0)
     for (i in seq_len(nrow(sy))) {
       y <- as.integer(sy$year[i])
       tn <- as.numeric(sy$trapnights[i])
-      thin <- isTRUE(sy$thin[i])
+      # A partial season that missed at least half the usual season's
+      # trap-nights is thin too; its value stays.
+      j <- match(y, ps$year)
+      season_thin <- isTRUE(ps$season_thin[j])
+      thin <- isTRUE(sy$thin[i]) || season_thin
       notes <- character(0)
-      if (thin && !is.na(sy$reason[i])) notes <- c(notes, sy$reason[i])
+      if (isTRUE(sy$thin[i]) && !is.na(sy$reason[i])) notes <- c(notes, sy$reason[i])
       nl <- as.integer(sy$long_bouts[i])
       # "such" points back to the long-deployment reason, so only after it.
       if (nl > 0)
@@ -133,6 +163,9 @@ build_annual_signals <- function(sites = available_sites()) {
           sprintf("%d such plot-bout%s left out", nl, if (nl == 1) "" else "s")
         else sprintf("%d plot-bout%s with traps open more than %d days left out",
                      nl, if (nl == 1) "" else "s", LONG_DEPLOYMENT_DAYS))
+      # "partial season: no Jun, Jul bout", and the share of the usual season's
+      # trap-nights missed where that makes the row thin.
+      if (!is.na(j) && nzchar(ps$note[j])) notes <- c(notes, ps$note[j])
       # A year with no carabid record in any plot-bout has no activity value
       # (NO_RECORD_REASON, from beetle_site_years(), which the trend reads too).
       no_record <- isTRUE(sy$no_record[i])

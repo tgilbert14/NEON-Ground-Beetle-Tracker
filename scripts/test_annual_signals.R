@@ -26,6 +26,19 @@
 # a design change only when it has a sampled year before it: site TST2, TEST's
 # 2018 and 2023 samples alone, names no 2018 trap cut.
 #
+# Partial seasons (lead decision 2026-12-15). Site SEAS has one plot; a June
+# bout is 40 trap-nights, July 60 and August 100, so the usual season is 200.
+#   2015  June to August, no carabid record     -> no rate, not judged
+#   2016, 2017  June to August                  -> full seasons
+#   2018  June and July: no August bout, 100 of 200 missed (the boundary)
+#                                               -> thin, value kept, note with 50%
+#   2019  July and August: no June bout, 40 of 200 missed
+#                                               -> note only, not thin
+# Site ALLP misses one of its four core months every year, so no year is a full
+# season: a month's usual is then its median over every year in the calendar, a
+# skipped month counting 0 (June 40, July 80, August 40, September 40). Each
+# year gets its share (0.2, 0.4, 0.2, 0.2) and none is thin.
+#
 #   Rscript --vanilla scripts/test_annual_signals.R
 
 Sys.setenv(GBT_ANNUAL_SIGNALS_DRY = "1", GBT_LIVE = "0")
@@ -58,15 +71,19 @@ sorting <- data.frame(
 raw <- list(bet_fielddata = field, bet_sorting = sorting)
 
 # Write the bundle as scripts/refresh_data.R does: plain columns, a Date column.
-bundle <- assemble_beetles(raw)
-for (nm in names(bundle)) {
-  col <- bundle[[nm]]
-  bundle[[nm]] <-
-    if (nm == "collectDate") as.Date(substr(as.character(col), 1, 10))
-    else if (nm %in% c("individualCount", "trapnights", "traps_sampled", "effort_records")) as.numeric(as.character(col))
-    else if (is.character(col) || is.factor(col)) as.character(col)
-    else col
+as_bundle <- function(raw) {
+  bundle <- assemble_beetles(raw)
+  for (nm in names(bundle)) {
+    col <- bundle[[nm]]
+    bundle[[nm]] <-
+      if (nm == "collectDate") as.Date(substr(as.character(col), 1, 10))
+      else if (nm %in% c("individualCount", "trapnights", "traps_sampled", "effort_records")) as.numeric(as.character(col))
+      else if (is.character(col) || is.factor(col)) as.character(col)
+      else col
+  }
+  bundle
 }
+bundle <- as_bundle(raw)
 site_dir <- file.path(tempfile("gbt-signals-"), "sites")
 dir.create(site_dir, recursive = TRUE)
 saveRDS(tibble::as_tibble(bundle), file.path(site_dir, "TEST.rds"), version = 2, compress = "xz")
@@ -181,6 +198,86 @@ assert(identical(se$mon, 7L) && isTRUE(abs(se$cpn - 100 * 78 / 504) < 1e-12) &&
          is.na(tr$cpn_core[tr$year == 2016L]),
        "the July rate is 100 x 78 / 504 and 2016 has no season-standardised value (was 0)")
 
+# ---- partial seasons ------------------------------------------------------------
+# One plot; each bout is one trap sample per trap. `plan` lists the months each
+# year sampled; `days` and `traps` give a month's trap-nights; a year in
+# `sorted` has one beetle in its first bout, any other year no carabid record.
+season_site <- function(code, plan, days, traps, sorted) {
+  bouts <- do.call(rbind, lapply(names(plan), function(y)
+    data.frame(year = as.integer(y), mon = plan[[y]], stringsAsFactors = FALSE)))
+  field <- do.call(rbind, lapply(seq_len(nrow(bouts)), function(i) {
+    m <- as.character(bouts$mon[i]); tr <- LETTERS[seq_len(traps[[m]])]
+    data.frame(siteID = code, plotID = "P1", trapID = tr,
+               sampleID = sprintf("%s_P1.%s.%d%02d", code, tr, bouts$year[i], bouts$mon[i]),
+               collectDate = as.Date(sprintf("%d-%02d-15", bouts$year[i], bouts$mon[i])),
+               sampleCollected = "Y", trappingDays = days[[m]], stringsAsFactors = FALSE)
+  }))
+  first <- bouts[!duplicated(bouts$year) & bouts$year %in% sorted, , drop = FALSE]
+  sorting <- data.frame(siteID = code, plotID = "P1",
+                        sampleID = sprintf("%s_P1.A.%d%02d", code, first$year, first$mon),
+                        subsampleID = sprintf("SS%d", seq_len(nrow(first))),
+                        collectDate = as.Date(sprintf("%d-%02d-15", first$year, first$mon)),
+                        sampleType = "carabid", taxonID = "CARNEM", scientificName = "Carabus nemoralis",
+                        taxonRank = "species", individualCount = 1, stringsAsFactors = FALSE)
+  saveRDS(tibble::as_tibble(as_bundle(list(bet_fielddata = field, bet_sorting = sorting))),
+          file.path(site_dir, paste0(code, ".rds")), version = 2, compress = "xz")
+  load_site_bundle(code)
+}
+
+d_seas <- season_site("SEAS", plan = list(`2015` = 6:8, `2016` = 6:8, `2017` = 6:8, `2018` = 6:7, `2019` = 7:8),
+                      days = c(`6` = 10, `7` = 15, `8` = 20), traps = c(`6` = 4, `7` = 4, `8` = 5),
+                      sorted = 2016:2019)
+ps <- beetle_partial_season(d_seas)
+assert(identical(attr(ps, "core"), 6:8) && identical(ps$year, 2015:2019) &&
+         identical(ps$partial, c(NA, FALSE, FALSE, TRUE, TRUE)) &&
+         isTRUE(all.equal(ps$season_share_missed, c(NA, 0, 0, 100 / 200, 40 / 200))) &&
+         identical(ps$season_thin, c(NA, FALSE, FALSE, TRUE, FALSE)) &&
+         identical(ps$months_missed, c(NA, "", "", "Aug", "Jun")),
+       "SEAS: June to August are core; 2018 misses August (100 of 200), 2019 June (40 of 200), 2015 has no rate and is not judged")
+sig_s <- build_annual_signals("SEAS")
+act_s <- sig_s[sig_s$signal == "beetle_activity", ]
+rich_s <- sig_s[sig_s$signal == "beetle_richness_rare", ]
+part18 <- "partial season: no Aug bout (50% of the usual season's trap-nights missed)"
+assert(isTRUE(act_s$thin[act_s$year == 2018L]) && isTRUE(abs(act_s$value[act_s$year == 2018L] - 1) < 1e-9) &&
+         act_s$effort[act_s$year == 2018L] == 100 &&
+         identical(act_s$note[act_s$year == 2018L], paste0(part18, "; ", trap)),
+       "a partial season that missed half the usual season's trap-nights is thin, keeps its value (100 x 1 / 100) and says so before the 2018 trap cut")
+assert(identical(act_s$thin[act_s$year == 2019L], FALSE) &&
+         isTRUE(abs(act_s$value[act_s$year == 2019L] - round(100 / 160, 6)) < 1e-9) &&
+         identical(act_s$note[act_s$year == 2019L], "partial season: no Jun bout"),
+       "a partial season that missed a fifth of the usual season is noted, not thin")
+assert(identical(act_s$thin[act_s$year %in% 2016:2017], c(FALSE, FALSE)) &&
+         identical(act_s$note[act_s$year %in% 2016:2017], c("", "")),
+       "full seasons are not thin and have no note")
+a15 <- act_s[act_s$year == 2015L, ]
+assert(is.na(a15$value) && isTRUE(a15$thin) && grepl(phrase, a15$note, fixed = TRUE) &&
+         !grepl("partial season", a15$note, fixed = TRUE),
+       "a year with no rate keeps its own reason and is not called a partial season")
+assert(identical(rich_s$thin, c(TRUE, TRUE, TRUE, TRUE, TRUE)) &&
+         identical(grepl("partial season", rich_s$note, fixed = TRUE), c(FALSE, FALSE, FALSE, TRUE, TRUE)) &&
+         startsWith(rich_s$note[rich_s$year == 2018L], part18),
+       "the richness rows carry the same partial-season notes")
+# The trend's season check reads the same calendar and leaves out both partial
+# years; the feed marks thin only the one that missed half the season.
+tr_s <- annual_trend(d_seas)
+assert(identical(tr_s$partial, c(NA, FALSE, FALSE, TRUE, TRUE)) &&
+         identical(as.integer(trend_call(tr_s)$years_partial), c(2018L, 2019L)),
+       "SEAS: the trend's season check leaves out 2018 and 2019")
+
+d_allp <- season_site("ALLP", plan = list(`2016` = 7:9, `2017` = c(6L, 8L, 9L), `2018` = c(6L, 7L, 9L), `2019` = 6:8),
+                      days = c(`6` = 10, `7` = 20, `8` = 10, `9` = 10), traps = c(`6` = 4, `7` = 4, `8` = 4, `9` = 4),
+                      sorted = 2016:2019)
+pa <- beetle_partial_season(d_allp)
+assert(identical(attr(pa, "core"), 6:9) && identical(pa$partial, rep(TRUE, 4)) &&
+         isTRUE(all.equal(pa$season_share_missed, c(40, 80, 40, 40) / 200)) &&
+         identical(pa$season_thin, rep(FALSE, 4)),
+       "ALLP: with no full season, a month's usual is its median over every year (0 where skipped): shares 0.2, 0.4, 0.2, 0.2")
+sig_a <- build_annual_signals("ALLP")
+assert(identical(sig_a$thin[sig_a$signal == "beetle_activity"], rep(FALSE, 4)) &&
+         identical(sig_a$note[sig_a$signal == "beetle_activity" & sig_a$year == 2017L], "partial season: no Jul bout"),
+       "ALLP: every year is a partial season with a note, none thin")
+
 unlink(dirname(site_dir), recursive = TRUE)
 cat("OK: annual signals give a year with no beetle record no rate, keep a year with one beetle,",
-    "and name the 2018 trap cut and the 2023 plot cut on their first year's rows.\n")
+    "name the 2018 trap cut and the 2023 plot cut on their first year's rows, and mark a partial",
+    "season thin when it missed half the usual season's trap-nights.\n")

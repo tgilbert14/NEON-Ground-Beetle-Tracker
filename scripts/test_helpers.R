@@ -590,6 +590,59 @@ for (nr in list(list(site = "DSNY", plot_bouts = 68, tn = 3654),
 assert(!any(act$value[!act$thin] %in% 0),
        "no beetle_activity value the feed marks as not thin is zero")
 
+# Partial seasons (lead decision 2026-12-15). A sampled year with no trap-nights
+# in a core month of the site's season calendar (beetle_season_calendar(), the
+# calendar the trend's season check reads) is a partial season, and the feed
+# marks it thin when its missed months usually hold at least half the season's
+# trap-nights. RELEASE-2026: 90 site-years lack a core month. 10 of them have no
+# rate and are not judged; of the other 80, 21 were thin already and 59 were
+# tested at 33 sites. Six of those 59 become thin; their values do not change.
+# These checks fail on main fbd9df3, whose feed has no partial-season note.
+part_rows <- list()
+for (s in sort(unique(act$site))) {
+  pd <- real_site(s)
+  psy <- beetle_site_years(pd)
+  ps <- beetle_partial_season(pd, psy)
+  ptr <- annual_trend(pd, sy = psy)
+  judged <- !is.na(ps$partial)
+  # One rule: the trend's season check finds the same partial years.
+  assert(identical(ps$partial[judged], ptr$partial[match(ps$year[judged], ptr$year)]),
+         sprintf("%s: the feed's partial seasons are the trend's season-check partial years", s))
+  cal <- beetle_season_calendar(pd)
+  lacks <- vapply(ps$year, function(y) length(setdiff(cal$core, cal$months$mon[cal$months$year == y])) > 0, logical(1))
+  part_rows[[s]] <- cbind(site = s, ps, sy_thin = psy$thin, unavailable = psy$unavailable, lacks_core = lacks,
+                          cpn = psy$cpn)
+}
+pr <- do.call(rbind, part_rows)
+fa_i <- match(paste(pr$site, pr$year), paste(act$site, act$year))
+fr_i <- match(paste(pr$site, pr$year), paste(rr$site, rr$year))
+assert(sum(pr$lacks_core) == 90L && sum(pr$lacks_core & pr$unavailable) == 10L && sum(pr$partial %in% TRUE) == 80L &&
+         sum(pr$partial %in% TRUE & pr$sy_thin) == 21L,
+       "90 site-years lack a core month: 10 have no rate and are not judged, 80 are partial seasons (21 thin already)")
+was_tested <- pr$partial %in% TRUE & !pr$sy_thin & is.finite(act$value[fa_i])
+assert(sum(was_tested) == 59L && length(unique(pr$site[was_tested])) == 33L,
+       "59 partial seasons at 33 sites were tested before this rule")
+new_thin <- pr$season_thin %in% TRUE & !pr$sy_thin
+assert(identical(sort(paste(pr$site[new_thin], pr$year[new_thin])),
+                 c("DELA 2017", "HEAL 2015", "KONZ 2015", "TOOL 2020", "UKFS 2015", "WREF 2020")),
+       "six partial seasons become thin: DELA 2017, HEAL 2015, KONZ 2015, TOOL 2020, UKFS 2015, WREF 2020")
+assert(identical(act$thin[fa_i], pr$sy_thin | pr$season_thin %in% TRUE | is.na(act$value[fa_i])) &&
+         identical(rr$thin[fr_i], pr$sy_thin | pr$season_thin %in% TRUE | is.na(rr$value[fr_i])),
+       "the feed's thin is the site-year rule or a partial season that missed half the usual season, on both signals")
+said <- function(note, want) if (nzchar(want)) grepl(want, note, fixed = TRUE) else !grepl("partial season", note, fixed = TRUE)
+assert(all(mapply(said, act$note[fa_i], pr$note)) && all(mapply(said, rr$note[fr_i], pr$note)),
+       "every partial season's rows carry its note, and no other row says partial season")
+k15 <- pr[pr$site == "KONZ" & pr$year == 2015L, ]
+h15 <- act[act$site == "HEAL" & act$year == 2015L, ]
+assert(identical(k15$season_share_missed, 0.5) && isTRUE(k15$season_thin) &&
+         identical(h15$note, "partial season: no Jun, Jul bout (68% of the usual season's trap-nights missed)") &&
+         isTRUE(h15$thin) && near(h15$value, pr$cpn[pr$site == "HEAL" & pr$year == 2015L], 1e-6),
+       "KONZ 2015 misses exactly half the usual season and is thin; HEAL 2015 says so and keeps its value (1.27)")
+assert(all(abs(act$value[fa_i] - pr$cpn) <= 1e-6, na.rm = TRUE) && identical(is.na(act$value[fa_i]), is.na(pr$cpn)),
+       "no activity value changes: every row equals the site-year rate")
+assert(sum(!act$thin & is.finite(act$value)) == 350L && sum(!act$thin & is.finite(act$value) & act$site != "PUUM") == 345L,
+       "the feed tests 350 beetle_activity site-years, 345 without PUUM (was 356 and 351)")
+
 # Sampling notes: every label at most 40 characters, every text one sentence of
 # at most 30 words, no em dash, and the measured rows follow the bundle.
 source("R/sampling_notes.R")
@@ -862,6 +915,22 @@ for (s in c("DSNY", "OSBS")) {
   assert(!is.null(nr_links) && nrow(nr_links) > 0L && all(nr_links$n > 0L) &&
            !any(grepl("(^|,)2013(,|$)", nr_links$years)),
          sprintf("the %s driver card pairs no 2013 value", s))
+}
+# The card reads the feed's thin flag, so a partial season that missed half the
+# usual season leaves it: HEAL has 8 years (was 9, with 2015). JORN and SRER have
+# no such year and read as before at the card's 2,000 shuffles (these two hold
+# on main fbd9df3 too, by design).
+card_full <- function(s) {
+  f <- clim_feed[clim_feed$site == s & !clim_feed$thin & is.finite(clim_feed$value), c("year", "value")]
+  climate_driver_test(clim_b, s, "beetle_activity", f, explore = c(precip_gs = 0L, temp_spring = 0L, precip_winter = 0L))$links
+}
+heal_links <- card_full("HEAL")
+assert(all(heal_links$n == 8L) && !any(grepl("(^|,)2015(,|$)", heal_links$years)),
+       "the HEAL driver card leaves 2015 out (a partial season that missed 68% of the usual season): 8 years, was 9")
+for (cc in list(list("JORN", 8L, -0.19, 0.65), list("SRER", 7L, -0.22, 0.59))) {
+  L <- card_full(cc[[1]]); L <- L[L$role == "lead", ]
+  assert(nrow(L) == 1L && L$n == cc[[2]] && round(L$r, 2) == cc[[3]] && round(L$p, 2) == cc[[4]],
+         sprintf("the %s driver card still reads n = %d, r = %.2f, p = %.2f", cc[[1]], cc[[2]], cc[[3]], cc[[4]]))
 }
 lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
 assert(lp[1] != lp[2] && identical(label_positions(10, 3), "top center"),
