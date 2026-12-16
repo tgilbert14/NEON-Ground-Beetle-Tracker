@@ -1648,10 +1648,11 @@ function(input, output, session) {
   })
   output$envDredgeSub <- renderUI({
     rk <- env_rank(); if (is.null(rk) || !nrow(rk)) return(NULL)
+    # climate_nbsp() keeps "p ≥ 0.05" on one line of a phone (it split at 390 px).
     if (isTRUE(env_dredge_notsig()))
       div(class = "env-dredge-sub env-dredge-sub-muted",
           bs_icon("exclamation-triangle"),
-          " This search did not beat chance (shuffle test p \U2265 0.05), so the match below is most likely noise, dimmed here as a reminder.")
+          climate_nbsp(" This search did not beat chance (shuffle test p \U2265 0.05), so the match below is most likely noise, dimmed here as a reminder."))
     else
       div(class = "env-dredge-sub",
           bs_icon("info-circle"),

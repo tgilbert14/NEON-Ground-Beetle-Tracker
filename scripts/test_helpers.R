@@ -916,9 +916,9 @@ assert(length(context_p) == 1L && {
        "server.R: the \"in context\" sentence in the driver modal passes through climate_nbsp()")
 nbsp_calls <- unlist(lapply(server_exprs, calls_where, function(e) identical(fn_of(e), "climate_nbsp")),
                      recursive = FALSE)
-assert(length(nbsp_calls) == 10L &&
+assert(length(nbsp_calls) == 11L &&
          !any(grepl("why_row|reason", vapply(nbsp_calls, function(e) paste(deparse(e), collapse = " "), ""))),
-       sprintf("server.R: climate_nbsp() is called once at each of the ten render lines (five in the driver card and its dialog, five below) and never on the \"Why this driver\" text (%d calls)",
+       sprintf("server.R: climate_nbsp() is called once at each of the eleven render lines (five in the driver card and its dialog, six below) and never on the \"Why this driver\" text (%d calls)",
                length(nbsp_calls)))
 
 # The same holds outside the driver card (2026-12-09). The trend verdict, the
@@ -950,5 +950,15 @@ hn_wrap <- calls_where(hn_note, function(e) identical(fn_of(e), "climate_nbsp") 
 assert(length(hn_stat) == 3L && length(hn_wrap) == 3L,
        sprintf("server.R: each of the honest note's three luck sentences passes through climate_nbsp() (%d of %d)",
                length(hn_wrap), length(hn_stat)))
+# The climate layer of 2026-12-15 also binds <, >, and the two or-equal signs
+# beside r and p. The driver scan's dimmed line, "shuffle test p >= 0.05" with
+# the or-equal sign, became HTML without climate_nbsp() and split at 390 px at
+# SRER, JORN and DSNY on main fbd9df3 (3 of 51 statistics on screen at 320, 375
+# and 390 px). It now passes through it once. This check fails on fbd9df3.
+ds_sub <- render_of("envDredgeSub")
+ds_wrap <- calls_where(ds_sub, function(e) identical(fn_of(e), "climate_nbsp") && length(e) == 2L &&
+  is.character(e[[2]]) && grepl("shuffle test p ≥ 0.05", e[[2]], fixed = TRUE))
+assert(length(ds_wrap) == 1L,
+       "server.R: the driver scan's \"shuffle test p >= 0.05\" line passes through climate_nbsp() where it becomes HTML")
 
 cat("OK: Ground Beetle effort, zero-catch, taxonomy, detection, QC, legacy and climate-driver contracts passed.\n")
